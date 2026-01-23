@@ -16,8 +16,11 @@
 ## Getting Started
 
 ### Setup SSH for GitLab
+---
 
-### Set your Git username and email
+
+
+#### Set your Git username and email
 
 ```bash
 git config --global user.name "Your Name"
