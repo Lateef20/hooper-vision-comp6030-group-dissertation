@@ -17,6 +17,14 @@
 
 ### Setup SSH for GitLab
 
+### Set your Git username and email
+
+```bash
+git config --global user.name "Your Name"
+git config --global user.email "your.email@example.com"
+
+```
+
 #### Generate an SSH key pair
 
 1. Open a terminal
@@ -67,14 +75,14 @@ cd comp6030-group-project
 
 macOS / Linux
 ```bash
-python3 -m venv basketball
-source basketball/bin/activate
+python3 -m venv .venv
+source .venv/bin/activate
 ```
 
 Windows
-```powershell
-python -m venv basketball
-basketball\Scripts\Activate.ps1
+```bash
+python -m venv .venv
+.venv\Scripts\Activate.ps1
 ```
 
 ### Install Dependencies
