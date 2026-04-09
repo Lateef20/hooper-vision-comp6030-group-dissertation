@@ -14,8 +14,14 @@ Basketball analysis web app powered by YOLOv8 object detection.
 
 ## Running the app
 
-After completing the setup below, start both servers with a single command from the project root:
+After completing the setup below, start both servers with a single command from the project root.
 
+**PowerShell (Windows):**
+```powershell
+.\start.ps1
+```
+
+**Git Bash / macOS / Linux:**
 ```bash
 bash start.sh
 ```
@@ -24,6 +30,8 @@ bash start.sh
 - Frontend → `http://localhost:5173`
 
 Press `Ctrl+C` to stop both.
+
+> If PowerShell blocks the script, run this once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
 
 ---
 
@@ -49,38 +57,32 @@ cd comp6030-group-project
 
 ### 2. Backend setup
 
-```bash
-cd backend
+From the project root:
 
-# Create and activate a virtual environment
+```powershell
+# Windows (PowerShell)
 python -m venv .venv
-
-# Windows
 .venv\Scripts\Activate.ps1
-
-# macOS / Linux
-source .venv/bin/activate
-
-# Install dependencies
-pip install -r requirements.txt
-
-# Start the server
-uvicorn app.main:app --reload
+pip install -r backend\requirements.txt
 ```
 
-The API will be available at `http://localhost:8000`.  
-Swagger docs: `http://localhost:8000/docs`
+```bash
+# macOS / Linux
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -r backend/requirements.txt
+```
+
+The root URL (`http://localhost:8000`) has no page — this is normal for an API.  
+Use `http://localhost:8000/health` to verify the server is running, or `http://localhost:8000/docs` for the Swagger UI.
 
 ---
 
-### 4. Frontend setup
-
-Open a **new terminal** (keep the backend running):
+### 3. Frontend setup
 
 ```bash
 cd frontend
 npm install
-npm run dev
 ```
 
 The app will be available at `http://localhost:5173`.
@@ -101,15 +103,16 @@ comp6030-group-project/
 │   │   ├── services/
 │   │   │   └── inference.py  # YOLOv8 wrapper
 │   │   └── main.py
-│   ├── models/            # Place best.pt here (not in git)
-│   ├── requirements.txt
-│   └── .env.example
-└── frontend/
-    ├── src/
-    │   ├── pages/         # Upload, Dashboard, LiveView
-    │   ├── components/    # Navbar
-    │   └── api/           # Axios client
-    └── package.json
+│   ├── models/            # YOLOv8 weights
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── pages/         # Upload, Dashboard, LiveView
+│   │   ├── components/    # Navbar
+│   │   └── api/           # Axios client
+│   └── package.json
+├── start.ps1              # Windows launcher
+└── start.sh               # Mac/Linux launcher
 ```
 
 ## Git config

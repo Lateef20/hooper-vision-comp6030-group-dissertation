@@ -7,10 +7,10 @@ set -e
 ROOT="$(cd "$(dirname "$0")" && pwd)"
 
 # ── Activate Python venv ───────────────────────────────────────────────────
-VENV="$ROOT/backend/.venv"
+VENV="$ROOT/.venv"
 if [ ! -d "$VENV" ]; then
-  echo "ERROR: Python venv not found at backend/.venv"
-  echo "Run: cd backend && python -m venv .venv && pip install -r requirements.txt"
+  echo "ERROR: Python venv not found at .venv"
+  echo "Run: python -m venv .venv && .venv/Scripts/activate && pip install -r backend/requirements.txt"
   exit 1
 fi
 
@@ -30,9 +30,9 @@ if [ ! -d "$ROOT/frontend/node_modules" ]; then
 fi
 
 # ── Check model weights ────────────────────────────────────────────────────
-if [ ! -f "$ROOT/backend/models/best.pt" ]; then
-  echo "WARNING: backend/models/best.pt not found."
-  echo "Download it from the shared Google Drive link and place it at backend/models/best.pt"
+if [ ! -f "$ROOT/backend/models/player_and_ball_detector.pt" ]; then
+  echo "WARNING: backend/models/player_and_ball_detector.pt not found."
+  
   echo ""
 fi
 
