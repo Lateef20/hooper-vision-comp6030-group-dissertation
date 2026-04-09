@@ -1,5 +1,21 @@
+# Python
 .venv/
 __pycache__/
 *.pyc
+*.pyo
+.env
+
+# Frontend
+node_modules/
+dist/
+
+# YOLO training output
+runs/
+
+# Scratch / experimental code
+vision_code/
+
+# Editor / tool internals
 .DS_Store
 .vscode/
+.claude/
