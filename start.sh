@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the HoopsAI backend and frontend with a single command.
+# Start the Hooper Vision backend and frontend with a single command.
 # Run from the project root: bash start.sh
 
 set -e

@@ -20,7 +20,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="HoopsAI",
+    title="Hooper Vision",
     description="Basketball analysis API powered by YOLOv8",
     version="0.1.0",
     lifespan=lifespan,
@@ -51,4 +51,4 @@ app.include_router(stream.router, prefix="/stream", tags=["stream"])
 @app.get("/health", tags=["health"])
 async def health_check():
     """Returns service liveness status."""
-    return {"status": "ok", "service": "HoopsAI"}
+    return {"status": "ok", "service": "Hooper Vision"}

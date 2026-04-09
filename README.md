@@ -1,4 +1,4 @@
-# COMP6030 Group Project — HoopsAI
+# COMP6030 Group Project — Hooper Vision
 
 Basketball analysis web app powered by YOLOv8 object detection.
 
