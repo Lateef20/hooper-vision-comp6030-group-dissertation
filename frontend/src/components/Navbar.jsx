@@ -12,7 +12,7 @@ export default function Navbar() {
     <nav className="navbar">
       <div className="navbar-brand">
         <span className="navbar-logo">🏀</span>
-        <span className="navbar-title">HoopsAI</span>
+        <span className="navbar-title">Hooper Vision</span>
       </div>
       <ul className="navbar-links">
         {links.map(({ to, label, icon }) => (

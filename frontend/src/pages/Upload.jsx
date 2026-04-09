@@ -217,7 +217,7 @@ export default function Upload() {
       <div className="card">
         <h2>What happens after upload?</h2>
         <p>
-          The video is sent to the HoopsAI backend where a YOLO-based computer vision model
+          The video is sent to the Hooper Vision backend where a YOLO-based computer vision model
           detects players, tracks the ball, and extracts per-frame statistics. You can track
           real-time frame progress above while the server processes your clip.
         </p>
