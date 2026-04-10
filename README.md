@@ -80,6 +80,33 @@ Use `http://localhost:8000/health` to verify the server is running, or `http://l
 
 ### 3. Frontend setup
 
+#### Install Node.js and npm
+
+You'll need Node.js which includes npm.
+
+**Windows:**  
+Download and run the installer from [nodejs.org](https://nodejs.org). Choose the **LTS** version.  
+Verify the install in a new terminal:
+```powershell
+node -v
+npm -v
+```
+
+**macOS:**  
+Install via [Homebrew](https://brew.sh):
+```bash
+brew install node
+```
+
+**Linux (Ubuntu/Debian):**
+```bash
+curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
+sudo apt-get install -y nodejs
+```
+
+
+#### Install frontend dependencies
+
 ```bash
 cd frontend
 npm install
