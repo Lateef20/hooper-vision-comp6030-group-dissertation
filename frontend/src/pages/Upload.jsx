@@ -1,0 +1,227 @@
+import { useState, useRef, useEffect } from 'react'
+import client from '../api/client'
+
+const POLL_INTERVAL_MS = 1000
+
+export default function Upload() {
+  const [file, setFile] = useState(null)
+  const [jobId, setJobId] = useState(null)
+  const [progress, setProgress] = useState({ status: null, frame: 0, total: 0 })
+  const [downloadUrl, setDownloadUrl] = useState(null)
+  const [error, setError] = useState(null)
+  const inputRef = useRef(null)
+  const pollRef = useRef(null)
+
+  // ── Polling ──────────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!jobId) return
+
+    pollRef.current = setInterval(async () => {
+      try {
+        const { data } = await client.get(`/video/progress/${jobId}`)
+        setProgress(data)
+
+        if (data.status === 'done') {
+          clearInterval(pollRef.current)
+          // Build a download URL that hits our result endpoint.
+          setDownloadUrl(`${client.defaults.baseURL}/video/result/${jobId}`)
+        } else if (data.status === 'error') {
+          clearInterval(pollRef.current)
+          setError(data.error || 'Processing failed on the server.')
+        }
+      } catch (err) {
+        clearInterval(pollRef.current)
+        setError('Lost contact with the server while polling for progress.')
+      }
+    }, POLL_INTERVAL_MS)
+
+    return () => clearInterval(pollRef.current)
+  }, [jobId])
+
+  // ── Handlers ─────────────────────────────────────────────────────────────
+  const handleDrop = (e) => {
+    e.preventDefault()
+    const dropped = e.dataTransfer.files[0]
+    if (dropped?.type.startsWith('video/')) setFile(dropped)
+  }
+
+  const handleChange = (e) => {
+    const selected = e.target.files[0]
+    if (selected) setFile(selected)
+  }
+
+  const handleClear = () => {
+    clearInterval(pollRef.current)
+    setFile(null)
+    setJobId(null)
+    setProgress({ status: null, frame: 0, total: 0 })
+    setDownloadUrl(null)
+    setError(null)
+  }
+
+  const handleAnalyse = async () => {
+    if (!file) return
+    setError(null)
+    setDownloadUrl(null)
+    setProgress({ status: 'uploading', frame: 0, total: 0 })
+
+    const form = new FormData()
+    form.append('file', file)
+
+    try {
+      const { data } = await client.post('/video/upload', form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      })
+      setJobId(data.job_id)
+    } catch (err) {
+      setError(err?.response?.data?.detail || 'Upload failed.')
+      setProgress({ status: null, frame: 0, total: 0 })
+    }
+  }
+
+  // ── Derived UI state ──────────────────────────────────────────────────────
+  const isRunning = progress.status === 'uploading' ||
+                    progress.status === 'queued' ||
+                    progress.status === 'processing'
+
+  const pct = progress.total > 0
+    ? Math.round((progress.frame / progress.total) * 100)
+    : null
+
+  const statusLabel = (() => {
+    switch (progress.status) {
+      case 'uploading':   return 'Uploading…'
+      case 'queued':      return 'Queued — waiting to start…'
+      case 'processing':  return pct !== null
+                            ? `Processing… ${progress.frame} / ${progress.total} frames (${pct}%)`
+                            : 'Processing…'
+      case 'done':        return 'Done!'
+      case 'error':       return 'Error'
+      default:            return null
+    }
+  })()
+
+  // ── Render ────────────────────────────────────────────────────────────────
+  return (
+    <div className="page">
+      <div className="page-header">
+        <h1>Upload Video</h1>
+        <p>Upload a pre-recorded basketball game or training clip for AI-powered analysis.</p>
+      </div>
+
+      {/* Drop zone — disabled while a job is running */}
+      <div
+        className="placeholder-zone"
+        onDrop={!isRunning ? handleDrop : undefined}
+        onDragOver={(e) => e.preventDefault()}
+        onClick={!isRunning ? () => inputRef.current?.click() : undefined}
+        style={{ cursor: isRunning ? 'default' : 'pointer', opacity: isRunning ? 0.6 : 1 }}
+      >
+        <span className="icon">📹</span>
+        {file ? (
+          <>
+            <p style={{ color: 'var(--orange)', fontWeight: 600 }}>{file.name}</p>
+            <p style={{ marginTop: '0.25rem' }}>{(file.size / 1024 / 1024).toFixed(1)} MB</p>
+          </>
+        ) : (
+          <>
+            <p>Drag &amp; drop a video file here, or click to browse</p>
+            <p style={{ marginTop: '0.4rem', fontSize: '0.8rem' }}>Supports MP4, MOV, AVI</p>
+          </>
+        )}
+        <input
+          ref={inputRef}
+          type="file"
+          accept="video/*"
+          style={{ display: 'none' }}
+          onChange={handleChange}
+        />
+      </div>
+
+      {/* Progress bar */}
+      {progress.status && progress.status !== 'done' && (
+        <div>
+          <p style={{ marginBottom: '0.4rem', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
+            {statusLabel}
+          </p>
+          <div style={{
+            height: 10,
+            background: 'var(--surface, #2d2d4e)',
+            borderRadius: 999,
+            overflow: 'hidden',
+          }}>
+            {pct !== null ? (
+              // Real percentage fill
+              <div style={{
+                height: '100%',
+                width: `${pct}%`,
+                background: 'linear-gradient(90deg, #4f8ef7, #a855f7)',
+                borderRadius: 999,
+                transition: 'width 0.4s ease',
+              }} />
+            ) : (
+              // Indeterminate animation for upload / queued phases
+              <div style={{
+                height: '100%',
+                width: '35%',
+                background: 'linear-gradient(90deg, #4f8ef7, #a855f7)',
+                borderRadius: 999,
+                animation: 'hoops-slide 1.3s ease-in-out infinite',
+              }} />
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Success — download link */}
+      {downloadUrl && (
+        <div>
+          <p style={{ color: '#4ade80', marginBottom: '0.5rem' }}>Processing complete!</p>
+          <a
+            href={downloadUrl}
+            download="annotated_output.mp4"
+            className="btn btn-primary"
+            style={{ textDecoration: 'none', display: 'inline-block' }}
+          >
+            Download Annotated Video
+          </a>
+        </div>
+      )}
+
+      {/* Error message */}
+      {error && (
+        <p style={{ color: '#f87171' }}>{error}</p>
+      )}
+
+      {/* Action buttons */}
+      <div style={{ display: 'flex', gap: '0.75rem' }}>
+        <button
+          className="btn btn-primary"
+          disabled={!file || isRunning}
+          onClick={handleAnalyse}
+        >
+          {isRunning ? 'Analysing…' : 'Analyse Video'}
+        </button>
+        {file && !isRunning && (
+          <button className="btn btn-secondary" onClick={handleClear}>
+            Clear
+          </button>
+        )}
+        {(progress.status === 'done' || progress.status === 'error') && (
+          <button className="btn btn-secondary" onClick={handleClear}>
+            Upload Another
+          </button>
+        )}
+      </div>
+
+      <div className="card">
+        <h2>What happens after upload?</h2>
+        <p>
+          The video is sent to the Hooper Vision backend where a YOLO-based computer vision model
+          detects players, tracks the ball, and extracts per-frame statistics. You can track
+          real-time frame progress above while the server processes your clip.
+        </p>
+      </div>
+    </div>
+  )
+}
