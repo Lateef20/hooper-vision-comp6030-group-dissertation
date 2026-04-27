@@ -15,7 +15,7 @@ logger = logging.getLogger(__name__)
 # __file__ = backend/app/services/inference.py
 # parents[2]  = backend/
 # ---------------------------------------------------------------------------
-MODEL_PATH: Path = Path(__file__).resolve().parents[2] / "models" / "player_and_ball_detector.pt"
+MODEL_PATH: Path = Path(__file__).resolve().parents[2] / "models" / "player_and_ball_detector_v2.pt"
 
 # Module-level singleton — populated by load_model() at startup.
 _model: YOLO | None = None
