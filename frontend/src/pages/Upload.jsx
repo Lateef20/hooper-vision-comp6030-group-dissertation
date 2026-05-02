@@ -8,6 +8,7 @@ export default function Upload() {
   const [jobId, setJobId] = useState(null)
   const [progress, setProgress] = useState({ status: null, frame: 0, total: 0 })
   const [downloadUrl, setDownloadUrl] = useState(null)
+  const [streamUrl, setStreamUrl] = useState(null)
   const [error, setError] = useState(null)
   const inputRef = useRef(null)
   const pollRef = useRef(null)
@@ -23,7 +24,7 @@ export default function Upload() {
 
         if (data.status === 'done') {
           clearInterval(pollRef.current)
-          // Build a download URL that hits our result endpoint.
+          setStreamUrl(`${client.defaults.baseURL}/video/stream/${jobId}`)
           setDownloadUrl(`${client.defaults.baseURL}/video/result/${jobId}`)
         } else if (data.status === 'error') {
           clearInterval(pollRef.current)
@@ -56,6 +57,7 @@ export default function Upload() {
     setJobId(null)
     setProgress({ status: null, frame: 0, total: 0 })
     setDownloadUrl(null)
+    setStreamUrl(null)
     setError(null)
   }
 
@@ -173,18 +175,31 @@ export default function Upload() {
         </div>
       )}
 
-      {/* Success — download link */}
-      {downloadUrl && (
+      {/* Success — video player + download */}
+      {streamUrl && (
         <div>
-          <p style={{ color: '#4ade80', marginBottom: '0.5rem' }}>Processing complete!</p>
-          <a
-            href={downloadUrl}
-            download="annotated_output.mp4"
-            className="btn btn-primary"
-            style={{ textDecoration: 'none', display: 'inline-block' }}
-          >
-            Download Annotated Video
-          </a>
+          <p style={{ color: '#4ade80', marginBottom: '0.75rem' }}>Processing complete!</p>
+          <video
+            src={streamUrl}
+            controls
+            style={{
+              width: '100%',
+              maxHeight: '480px',
+              borderRadius: '8px',
+              background: '#000',
+              marginBottom: '0.75rem',
+            }}
+          />
+          {downloadUrl && (
+            <a
+              href={downloadUrl}
+              download="annotated_output.mp4"
+              className="btn btn-primary"
+              style={{ textDecoration: 'none', display: 'inline-block' }}
+            >
+              Download Annotated Video
+            </a>
+          )}
         </div>
       )}
 

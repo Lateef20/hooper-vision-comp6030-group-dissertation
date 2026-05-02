@@ -19,20 +19,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _ALLOWED_SUFFIXES = {".mp4", ".mov", ".avi"}
-# cv2.VideoWriter fourcc that produces a broadly compatible MP4 output.
-_OUTPUT_FOURCC = cv2.VideoWriter_fourcc(*"mp4v")
-
-# ---------------------------------------------------------------------------
-# Job store
-# ---------------------------------------------------------------------------
+# H.264 via Windows Media Foundation — produces browser-compatible MP4
+_OUTPUT_FOURCC = cv2.VideoWriter_fourcc(*"avc1")
+_OUTPUT_BACKEND = cv2.CAP_MSMF
 
 _jobs: dict[str, dict] = {}
 _executor = ThreadPoolExecutor(max_workers=2)
 
-
-# ---------------------------------------------------------------------------
-# Helpers
-# ---------------------------------------------------------------------------
 
 def _validate_upload(file: UploadFile) -> None:
     suffix = Path(file.filename or "").suffix.lower()
@@ -52,18 +45,12 @@ def _cleanup_files(*paths: str) -> None:
 
 
 class _Cleanup:
-    """Starlette background task that deletes temp files after the response is sent."""
-
     def __init__(self, *paths: str) -> None:
         self._paths = paths
 
     async def __call__(self) -> None:
         _cleanup_files(*self._paths)
 
-
-# ---------------------------------------------------------------------------
-# Background processing (runs in a thread-pool thread, NOT the event loop)
-# ---------------------------------------------------------------------------
 
 def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: str) -> None:
     job = _jobs[job_id]
@@ -85,7 +72,7 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
             job_id, filename, width, height, fps, total_frames,
         )
 
-        writer = cv2.VideoWriter(tmp_out_path, _OUTPUT_FOURCC, fps, (width, height))
+        writer = cv2.VideoWriter(tmp_out_path, _OUTPUT_BACKEND, _OUTPUT_FOURCC, fps, (width, height))
         if not writer.isOpened():
             cap.release()
             raise RuntimeError("Failed to initialise video writer.")
@@ -129,13 +116,8 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
         _cleanup_files(tmp_in_path, tmp_out_path)
 
 
-# ---------------------------------------------------------------------------
-# Endpoints
-# ---------------------------------------------------------------------------
-
 @router.get("/model-status")
 async def model_status():
-    """Temporary endpoint to verify the YOLOv8 model loaded correctly."""
     try:
         model = get_model()
         return {"status": "loaded", "model_type": type(model).__name__}
@@ -145,23 +127,17 @@ async def model_status():
 
 @router.post("/upload")
 async def upload_video(file: UploadFile = File(...)):
-    """Accept a video upload, start background processing, and return a job_id immediately.
-
-    Poll GET /video/progress/{job_id} for frame-level progress.
-    Download the result via GET /video/result/{job_id} once status is 'done'.
-    """
     _validate_upload(file)
 
     job_id = str(uuid.uuid4())
 
-    # Save the upload to a temp file synchronously (we need the path for the thread).
     tmp_in = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
     tmp_in.write(await file.read())
     tmp_in.flush()
     tmp_in.close()
 
     tmp_out = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
-    tmp_out.close()  # VideoWriter will open it by path
+    tmp_out.close()
 
     _jobs[job_id] = {
         "status": "queued",
@@ -171,8 +147,7 @@ async def upload_video(file: UploadFile = File(...)):
         "error": None,
     }
 
-    # Dispatch to the thread-pool so the event loop stays free.
-    loop = asyncio.get_event_loop()
+    loop = asyncio.get_running_loop()
     loop.run_in_executor(
         _executor,
         _process_video,
@@ -187,11 +162,6 @@ async def upload_video(file: UploadFile = File(...)):
 
 @router.get("/progress/{job_id}")
 async def get_progress(job_id: str):
-    """Return frame-level progress for a processing job.
-
-    Response shape:
-        {"status": "queued"|"processing"|"done"|"error", "frame": int, "total": int, "error": str|null}
-    """
     job = _jobs.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
@@ -203,13 +173,24 @@ async def get_progress(job_id: str):
     }
 
 
+@router.get("/stream/{job_id}")
+async def stream_video(job_id: str):
+    """Serve the annotated video for in-browser playback. Supports range requests."""
+    job = _jobs.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    if job["status"] != "done":
+        raise HTTPException(status_code=202, detail="Processing not complete yet.")
+
+    return FileResponse(
+        path=job["output_path"],
+        media_type="video/mp4",
+    )
+
+
 @router.get("/result/{job_id}")
 async def get_result(job_id: str):
-    """Download the annotated video once processing is complete.
-
-    Returns 202 if still processing, 500 if an error occurred, 404 if unknown.
-    Cleans up the server-side temp file after the response is sent.
-    """
+    """Download the annotated video. Cleans up server-side files after the response."""
     job = _jobs.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
@@ -221,7 +202,6 @@ async def get_result(job_id: str):
         raise HTTPException(status_code=500, detail=job["error"] or "Processing failed.")
 
     output_path = job["output_path"]
-    # Remove the job from the store so memory doesn't grow unbounded.
     _jobs.pop(job_id, None)
 
     return FileResponse(
