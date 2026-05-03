@@ -23,7 +23,40 @@ _ALLOWED_SUFFIXES = {".mp4", ".mov", ".avi"}
 _OUTPUT_FOURCC = cv2.VideoWriter_fourcc(*"avc1")
 _OUTPUT_BACKEND = cv2.CAP_FFMPEG
 
-_jobs: dict[str, dict] = {}
+# Persistent storage — lives at backend/replays/
+_REPLAYS_DIR = Path(__file__).resolve().parents[3] / "replays"
+_JOBS_FILE = _REPLAYS_DIR / "jobs.json"
+
+
+def _ensure_dirs() -> None:
+    _REPLAYS_DIR.mkdir(parents=True, exist_ok=True)
+
+
+def _load_jobs() -> dict[str, dict]:
+    _ensure_dirs()
+    if not _JOBS_FILE.exists():
+        return {}
+    try:
+        with open(_JOBS_FILE) as f:
+            data = json.load(f)
+        # Drop jobs that were in-flight when the server last stopped — they'll never finish
+        return {
+            jid: job for jid, job in data.items()
+            if job.get("status") in ("done", "error")
+        }
+    except (json.JSONDecodeError, OSError):
+        return {}
+
+
+def _save_jobs() -> None:
+    try:
+        with open(_JOBS_FILE, "w") as f:
+            json.dump(_jobs, f)
+    except OSError:
+        logger.warning("Failed to persist jobs to disk")
+
+
+_jobs: dict[str, dict] = _load_jobs()
 _executor = ThreadPoolExecutor(max_workers=2)
 
 
@@ -101,12 +134,14 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
         job["filename"] = filename
         job["status"] = "done"
         _cleanup_files(tmp_in_path)
+        _save_jobs()
 
     except Exception as exc:
         logger.exception("Job %s — unexpected error", job_id)
         job["status"] = "error"
         job["error"] = str(exc)
         _cleanup_files(tmp_in_path, tmp_out_path)
+        _save_jobs()
 
 
 @router.get("/model-status")
@@ -134,8 +169,8 @@ async def upload_video(file=File(...), settings: str = Form("{}")):
     tmp_in.flush()
     tmp_in.close()
 
-    tmp_out = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
-    tmp_out.close()
+    _ensure_dirs()
+    out_path = str(_REPLAYS_DIR / f"{job_id}.mp4")
 
     _jobs[job_id] = {
         "status": "queued",
@@ -152,7 +187,7 @@ async def upload_video(file=File(...), settings: str = Form("{}")):
         _process_video,
         job_id,
         tmp_in.name,
-        tmp_out.name,
+        out_path,
         file.filename or "video",
         parsed_settings,
     )
