@@ -19,9 +19,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _ALLOWED_SUFFIXES = {".mp4", ".mov", ".avi"}
-# H.264 via Windows Media Foundation — produces browser-compatible MP4
+# H.264 via FFmpeg — produces browser-compatible MP4, works on macOS/Linux/Windows
 _OUTPUT_FOURCC = cv2.VideoWriter_fourcc(*"avc1")
-_OUTPUT_BACKEND = cv2.CAP_MSMF
+_OUTPUT_BACKEND = cv2.CAP_FFMPEG
 
 _jobs: dict[str, dict] = {}
 _executor = ThreadPoolExecutor(max_workers=2)
