@@ -9,10 +9,16 @@ function getSessions() {
   }
 }
 
+function saveSessions(sessions) {
+  localStorage.setItem('hv_sessions', JSON.stringify(sessions))
+}
+
 export default function Replay() {
   const [sessions, setSessions] = useState([])
   const [selected, setSelected] = useState(null)
   const [videoError, setVideoError] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [editValue, setEditValue] = useState('')
   const videoRef = useRef(null)
 
   useEffect(() => {
@@ -20,13 +26,43 @@ export default function Replay() {
   }, [])
 
   const handleSelect = (session) => {
+    if (editingId) return
     setSelected(session)
     setVideoError(false)
   }
 
-  const handleVideoError = () => {
-    setVideoError(true)
+  const handleDelete = (jobId, e) => {
+    e.stopPropagation()
+    const updated = sessions.filter(s => s.jobId !== jobId)
+    saveSessions(updated)
+    setSessions(updated)
+    if (selected?.jobId === jobId) setSelected(null)
   }
+
+  const handleRenameStart = (jobId, currentName, e) => {
+    e.stopPropagation()
+    setEditingId(jobId)
+    setEditValue(currentName)
+  }
+
+  const handleRenameCommit = (jobId) => {
+    const trimmed = editValue.trim()
+    if (!trimmed) {
+      setEditingId(null)
+      return
+    }
+    const updated = sessions.map(s =>
+      s.jobId === jobId ? { ...s, filename: trimmed } : s
+    )
+    saveSessions(updated)
+    setSessions(updated)
+    if (selected?.jobId === jobId) setSelected(prev => ({ ...prev, filename: trimmed }))
+    setEditingId(null)
+  }
+
+  const handleRenameCancel = () => setEditingId(null)
+
+  const handleVideoError = () => setVideoError(true)
 
   const formatDate = (iso) => {
     const d = new Date(iso)
@@ -70,9 +106,37 @@ export default function Replay() {
                 >
                   <span className="replay-session-icon">🎬</span>
                   <div className="replay-session-info">
-                    <span className="replay-session-name">{s.filename}</span>
+                    {editingId === s.jobId ? (
+                      <input
+                        className="replay-rename-input"
+                        value={editValue}
+                        autoFocus
+                        onChange={e => setEditValue(e.target.value)}
+                        onBlur={() => handleRenameCommit(s.jobId)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') handleRenameCommit(s.jobId)
+                          if (e.key === 'Escape') handleRenameCancel()
+                        }}
+                        onClick={e => e.stopPropagation()}
+                      />
+                    ) : (
+                      <span
+                        className="replay-session-name"
+                        onDoubleClick={e => handleRenameStart(s.jobId, s.filename, e)}
+                        title="Double-click to rename"
+                      >
+                        {s.filename}
+                      </span>
+                    )}
                     <span className="replay-session-date">{formatDate(s.timestamp)}</span>
                   </div>
+                  <button
+                    className="replay-session-delete"
+                    onClick={e => handleDelete(s.jobId, e)}
+                    title="Delete session"
+                  >
+                    ×
+                  </button>
                 </li>
               ))}
             </ul>
@@ -110,7 +174,7 @@ export default function Replay() {
                 className="replay-video"
                 controls
                 onError={handleVideoError}
-                src={`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/video/result/${selected.jobId}`}
+                src={`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/video/stream/${selected.jobId}`}
               />
             </div>
           )}

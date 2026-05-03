@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import tempfile
@@ -9,8 +10,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import cv2
-from fastapi import APIRouter, File, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, File, Form, HTTPException, Request
+from fastapi.responses import FileResponse, StreamingResponse
 
 from app.services.inference import draw_annotations, get_model, run_inference
 
@@ -19,7 +20,6 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _ALLOWED_SUFFIXES = {".mp4", ".mov", ".avi"}
-# H.264 via FFmpeg — produces browser-compatible MP4, works on macOS/Linux/Windows
 _OUTPUT_FOURCC = cv2.VideoWriter_fourcc(*"avc1")
 _OUTPUT_BACKEND = cv2.CAP_FFMPEG
 
@@ -27,7 +27,7 @@ _jobs: dict[str, dict] = {}
 _executor = ThreadPoolExecutor(max_workers=2)
 
 
-def _validate_upload(file: UploadFile) -> None:
+def _validate_upload(file) -> None:
     suffix = Path(file.filename or "").suffix.lower()
     if suffix not in _ALLOWED_SUFFIXES:
         raise HTTPException(
@@ -44,15 +44,7 @@ def _cleanup_files(*paths: str) -> None:
             pass
 
 
-class _Cleanup:
-    def __init__(self, *paths: str) -> None:
-        self._paths = paths
-
-    async def __call__(self) -> None:
-        _cleanup_files(*self._paths)
-
-
-def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: str) -> None:
+def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: str, settings: dict) -> None:
     job = _jobs[job_id]
     job["status"] = "processing"
 
@@ -86,8 +78,8 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
 
                 try:
                     detections = run_inference(frame)
-                    annotated = draw_annotations(frame, detections)
-                except Exception as exc:  # noqa: BLE001
+                    annotated = draw_annotations(frame, detections, settings)
+                except Exception as exc:
                     logger.warning(
                         "Job %s — inference failed on frame %d, skipping. Reason: %s",
                         job_id, frame_index, exc,
@@ -106,6 +98,7 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
 
         logger.info("Job %s — finished %d frames for '%s'", job_id, frame_index, filename)
         job["output_path"] = tmp_out_path
+        job["filename"] = filename
         job["status"] = "done"
         _cleanup_files(tmp_in_path)
 
@@ -126,8 +119,13 @@ async def model_status():
 
 
 @router.post("/upload")
-async def upload_video(file: UploadFile = File(...)):
+async def upload_video(file=File(...), settings: str = Form("{}")):
     _validate_upload(file)
+
+    try:
+        parsed_settings = json.loads(settings)
+    except (json.JSONDecodeError, ValueError):
+        parsed_settings = {}
 
     job_id = str(uuid.uuid4())
 
@@ -144,6 +142,7 @@ async def upload_video(file: UploadFile = File(...)):
         "frame": 0,
         "total": 0,
         "output_path": None,
+        "filename": file.filename or "video",
         "error": None,
     }
 
@@ -155,6 +154,7 @@ async def upload_video(file: UploadFile = File(...)):
         tmp_in.name,
         tmp_out.name,
         file.filename or "video",
+        parsed_settings,
     )
 
     return {"job_id": job_id}
@@ -174,23 +174,73 @@ async def get_progress(job_id: str):
 
 
 @router.get("/stream/{job_id}")
-async def stream_video(job_id: str):
-    """Serve the annotated video for in-browser playback. Supports range requests."""
+async def stream_video(job_id: str, request: Request):
+    """Serve the annotated video with range request support for in-browser scrubbing."""
     job = _jobs.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
     if job["status"] != "done":
         raise HTTPException(status_code=202, detail="Processing not complete yet.")
 
-    return FileResponse(
-        path=job["output_path"],
+    output_path = job["output_path"]
+    if not output_path or not Path(output_path).exists():
+        raise HTTPException(status_code=404, detail="Video file not found on server.")
+
+    file_size = Path(output_path).stat().st_size
+    range_header = request.headers.get("Range")
+
+    # No range header — serve the full file
+    if not range_header:
+        return FileResponse(
+            path=output_path,
+            media_type="video/mp4",
+            headers={"Accept-Ranges": "bytes", "Content-Length": str(file_size)},
+        )
+
+    # Parse the Range header e.g. "bytes=0-1023"
+    try:
+        range_val = range_header.strip().replace("bytes=", "")
+        start_str, end_str = range_val.split("-")
+        start = int(start_str)
+        end = int(end_str) if end_str else file_size - 1
+    except (ValueError, AttributeError):
+        raise HTTPException(status_code=416, detail="Invalid Range header.")
+
+    if start >= file_size or end >= file_size or start > end:
+        raise HTTPException(
+            status_code=416,
+            detail="Range Not Satisfiable",
+            headers={"Content-Range": f"bytes */{file_size}"},
+        )
+
+    chunk_size = end - start + 1
+
+    def iter_file():
+        with open(output_path, "rb") as f:
+            f.seek(start)
+            remaining = chunk_size
+            while remaining > 0:
+                data = f.read(min(65536, remaining))
+                if not data:
+                    break
+                remaining -= len(data)
+                yield data
+
+    return StreamingResponse(
+        iter_file(),
+        status_code=206,
         media_type="video/mp4",
+        headers={
+            "Content-Range": f"bytes {start}-{end}/{file_size}",
+            "Accept-Ranges": "bytes",
+            "Content-Length": str(chunk_size),
+        },
     )
 
 
 @router.get("/result/{job_id}")
 async def get_result(job_id: str):
-    """Download the annotated video. Cleans up server-side files after the response."""
+    """Download the annotated video. Does NOT delete the job so replay still works."""
     job = _jobs.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
@@ -202,12 +252,13 @@ async def get_result(job_id: str):
         raise HTTPException(status_code=500, detail=job["error"] or "Processing failed.")
 
     output_path = job["output_path"]
-    _jobs.pop(job_id, None)
+    if not output_path or not Path(output_path).exists():
+        raise HTTPException(status_code=404, detail="Video file not found on server.")
 
+    # No longer deletes the job or the file — replay needs it to persist
     return FileResponse(
         path=output_path,
         media_type="video/mp4",
-        filename="annotated_output.mp4",
-        headers={"Content-Disposition": 'attachment; filename="annotated_output.mp4"'},
-        background=_Cleanup(output_path),
+        filename=job.get("filename", "annotated_output.mp4"),
+        headers={"Content-Disposition": f'attachment; filename="{job.get("filename", "annotated_output.mp4")}"'},
     )
