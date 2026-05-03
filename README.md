@@ -78,7 +78,70 @@ Use `http://localhost:8000/health` to verify the server is running, or `http://l
 
 ---
 
+### 2.1 Backend tests
+
+Backend tests live in `backend/tests/` and use `pytest`.
+
+From `backend/` run:
+
+```powershell
+python -m pytest tests/ -q
+```
+
+On macOS/Linux:
+
+```bash
+python -m pytest tests/ -q
+```
+
+This runs the simple backend unit tests for model loading and inference parsing.
+
+#### Backend test coverage
+
+To generate a coverage report for the backend code, run:
+
+```powershell
+python -m pytest --cov=app --cov-report=term-missing tests/
+```
+
+Or for an HTML report:
+
+```powershell
+python -m pytest --cov=app --cov-report=html tests/
+```
+
+Then open `backend/htmlcov/index.html` in your browser.
+
+---
+
 ### 3. Frontend setup
+
+#### Install Node.js and npm
+
+You'll need Node.js which includes npm.
+
+**Windows:**  
+Download and run the installer from [nodejs.org](https://nodejs.org). Choose the **LTS** version.  
+Verify the install in a new terminal:
+```powershell
+node -v
+npm -v
+```
+
+**macOS:**  
+Install via [Homebrew](https://brew.sh):
+```bash
+brew install node
+```
+
+**Linux (Ubuntu/Debian):**
+```bash
+curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
+sudo apt-get install -y nodejs
+```
+
+
+#### Install frontend dependencies
 
 ```bash
 cd frontend
