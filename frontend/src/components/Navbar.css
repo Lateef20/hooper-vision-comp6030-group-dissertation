@@ -62,3 +62,13 @@
 .nav-icon {
   font-size: 1rem;
 }
+
+.navbar-logo-img {
+  height: 52px;
+  width: auto;
+  display: block;
+}
+
+.navbar-brand {
+  text-decoration: none;
+}

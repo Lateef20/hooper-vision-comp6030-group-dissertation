@@ -1,5 +1,6 @@
-import { useState, useRef, useEffect } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import client from '../api/client'
+import VideoSettings, { defaultVideoSettings } from '../components/VideoSettings'
 
 const POLL_INTERVAL_MS = 1000
 
@@ -9,6 +10,7 @@ export default function Upload() {
   const [progress, setProgress] = useState({ status: null, frame: 0, total: 0 })
   const [downloadUrl, setDownloadUrl] = useState(null)
   const [error, setError] = useState(null)
+  const [settings, setSettings] = useState(defaultVideoSettings)
   const inputRef = useRef(null)
   const pollRef = useRef(null)
 
@@ -23,8 +25,13 @@ export default function Upload() {
 
         if (data.status === 'done') {
           clearInterval(pollRef.current)
-          // Build a download URL that hits our result endpoint.
           setDownloadUrl(`${client.defaults.baseURL}/video/result/${jobId}`)
+          // Save session to localStorage for Replay page
+          try {
+            const sessions = JSON.parse(localStorage.getItem('hv_sessions') || '[]')
+            sessions.unshift({ jobId, filename: file?.name || 'video', timestamp: new Date().toISOString() })
+            localStorage.setItem('hv_sessions', JSON.stringify(sessions.slice(0, 20)))
+          } catch { /* silently ignore storage errors */ }
         } else if (data.status === 'error') {
           clearInterval(pollRef.current)
           setError(data.error || 'Processing failed on the server.')
@@ -67,6 +74,8 @@ export default function Upload() {
 
     const form = new FormData()
     form.append('file', file)
+    // Pass settings to backend so it knows what to render
+    form.append('settings', JSON.stringify(settings))
 
     try {
       const { data } = await client.post('/video/upload', form, {
@@ -109,7 +118,7 @@ export default function Upload() {
         <p>Upload a pre-recorded basketball game or training clip for AI-powered analysis.</p>
       </div>
 
-      {/* Drop zone — disabled while a job is running */}
+      {/* Drop zone */}
       <div
         className="placeholder-zone"
         onDrop={!isRunning ? handleDrop : undefined}
@@ -138,6 +147,11 @@ export default function Upload() {
         />
       </div>
 
+      {/* Settings panel — only show before job starts */}
+      {!isRunning && progress.status !== 'done' && (
+        <VideoSettings settings={settings} onChange={setSettings} />
+      )}
+
       {/* Progress bar */}
       {progress.status && progress.status !== 'done' && (
         <div>
@@ -151,7 +165,6 @@ export default function Upload() {
             overflow: 'hidden',
           }}>
             {pct !== null ? (
-              // Real percentage fill
               <div style={{
                 height: '100%',
                 width: `${pct}%`,
@@ -160,7 +173,6 @@ export default function Upload() {
                 transition: 'width 0.4s ease',
               }} />
             ) : (
-              // Indeterminate animation for upload / queued phases
               <div style={{
                 height: '100%',
                 width: '35%',

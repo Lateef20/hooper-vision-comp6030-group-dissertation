@@ -1,0 +1,207 @@
+/* ─── Replay Page ────────────────────────────────────────────── */
+
+.replay-layout {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 1rem;
+    min-height: 520px;
+  }
+  
+  /* Sidebar */
+  .replay-sidebar {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  
+  .replay-sidebar-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.85rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  
+  .replay-sidebar-title {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  
+  .replay-session-count {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    padding: 0.15rem 0.5rem;
+    border-radius: 999px;
+  }
+  
+  /* Empty state */
+  .replay-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.4rem;
+    flex: 1;
+    padding: 2rem 1rem;
+    text-align: center;
+  }
+  
+  .replay-empty-icon {
+    font-size: 2rem;
+    margin-bottom: 0.5rem;
+    display: block;
+  }
+  
+  .replay-empty p {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+    line-height: 1.5;
+  }
+  
+  /* Session list */
+  .replay-session-list {
+    list-style: none;
+    padding: 0.5rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    overflow-y: auto;
+  }
+  
+  .replay-session-item {
+    display: flex;
+    align-items: center;
+    gap: 0.65rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    cursor: pointer;
+    border: 1px solid transparent;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  
+  .replay-session-item:hover {
+    background: var(--bg-card-hover);
+  }
+  
+  .replay-session-item.active {
+    background: var(--bg-card-hover);
+    border-color: var(--orange);
+  }
+  
+  .replay-session-icon {
+    font-size: 1.1rem;
+    flex-shrink: 0;
+  }
+  
+  .replay-session-info {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    overflow: hidden;
+  }
+  
+  .replay-session-name {
+    font-size: 0.83rem;
+    font-weight: 500;
+    color: var(--text);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  
+  .replay-session-date {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+  }
+  
+  /* Main player area */
+  .replay-main {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  
+  .replay-player-empty {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.6rem;
+    padding: 3rem 2rem;
+    text-align: center;
+  }
+  
+  .replay-player-icon {
+    font-size: 2.5rem;
+    color: var(--orange);
+    opacity: 0.4;
+    display: block;
+    margin-bottom: 0.5rem;
+  }
+  
+  .replay-player-empty-title {
+    font-size: 1rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  
+  .replay-player-empty-sub {
+    font-size: 0.85rem;
+    color: var(--text-muted);
+    max-width: 340px;
+    line-height: 1.6;
+  }
+  
+  .replay-player-wrap {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100%;
+  }
+  
+  .replay-player-meta {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.02);
+  }
+  
+  .replay-player-filename {
+    font-size: 0.88rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  
+  .replay-player-date {
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+  
+  .replay-video {
+    width: 100%;
+    flex: 1;
+    display: block;
+    background: #000;
+    max-height: 480px;
+    object-fit: contain;
+  }
+  
+  /* Responsive */
+  @media (max-width: 700px) {
+    .replay-layout {
+      grid-template-columns: 1fr;
+    }
+  }
