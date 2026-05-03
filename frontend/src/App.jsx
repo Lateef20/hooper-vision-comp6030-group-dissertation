@@ -1,8 +1,10 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Route, Routes } from 'react-router-dom'
 import Navbar from './components/Navbar'
-import Upload from './pages/Upload'
-import LiveView from './pages/LiveView'
 import Dashboard from './pages/Dashboard'
+import LiveView from './pages/LiveView'
+import Menu from './pages/Menu'
+import Replay from './pages/Replay'
+import Upload from './pages/Upload'
 
 export default function App() {
   return (
@@ -10,10 +12,11 @@ export default function App() {
       <Navbar />
       <main className="main-content">
         <Routes>
-          <Route path="/" element={<Navigate to="/upload" replace />} />
+          <Route path="/" element={<Menu />} /> 
           <Route path="/upload" element={<Upload />} />
           <Route path="/live" element={<LiveView />} />
           <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/replay" element={<Replay />} />
         </Routes>
       </main>
     </div>

@@ -1,0 +1,125 @@
+/* ─── Video Settings Panel ───────────────────────────────────── */
+
+.vs-panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    overflow: hidden;
+  }
+  
+  .vs-header {
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.02);
+    flex-wrap: wrap;
+  }
+  
+  .vs-icon {
+    font-size: 1rem;
+    color: var(--orange);
+  }
+  
+  .vs-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text);
+  }
+  
+  .vs-subtitle {
+    font-size: 0.8rem;
+    color: var(--text-muted);
+    margin-left: auto;
+  }
+  
+  /* Groups */
+  .vs-body {
+    padding: 0.75rem 1.25rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 1.25rem;
+  }
+  
+  .vs-group {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+  }
+  
+  .vs-group-label {
+    font-size: 0.7rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--orange);
+    margin-bottom: 0.15rem;
+  }
+  
+  /* Rows */
+  .vs-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.6rem 0.75rem;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s;
+  }
+  
+  .vs-row:hover {
+    background: var(--bg-card-hover);
+  }
+  
+  .vs-row-text {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+  
+  .vs-row-label {
+    font-size: 0.88rem;
+    font-weight: 500;
+    color: var(--text);
+  }
+  
+  .vs-row-desc {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+  
+  /* Toggle switch */
+  .vs-toggle {
+    flex-shrink: 0;
+    width: 40px;
+    height: 22px;
+    border-radius: 999px;
+    border: none;
+    background: var(--border);
+    cursor: pointer;
+    position: relative;
+    transition: background 0.2s;
+    padding: 0;
+  }
+  
+  .vs-toggle-on {
+    background: var(--orange);
+  }
+  
+  .vs-toggle-thumb {
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.2s;
+    display: block;
+  }
+  
+  .vs-toggle-on .vs-toggle-thumb {
+    transform: translateX(18px);
+  }
