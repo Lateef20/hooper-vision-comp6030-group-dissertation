@@ -14,6 +14,15 @@ const menuItems = [
     path: '/upload',
   },
   {
+    key: 'shot',
+    icon: '🏀',
+    title: 'Shot Feedback',
+    description: 'Upload a shot clip and get AI coaching — arc angle, trajectory overlay, and make/miss prediction.',
+    badge: 'Ready',
+    badgeType: 'ready',
+    path: '/shot',
+  },
+  {
     key: 'live',
     icon: '📷',
     title: 'Live View',

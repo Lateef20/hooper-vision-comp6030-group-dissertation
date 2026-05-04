@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import settings
-from app.routers import video, stream
+from app.routers import video, stream, shot
 from app.services.inference import load_model, MODEL_PATH
 
 # ---------------------------------------------------------------------------
@@ -51,8 +51,9 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 # Routers
 # ---------------------------------------------------------------------------
-app.include_router(video.router, prefix="/video", tags=["video"])
+app.include_router(video.router,  prefix="/video",  tags=["video"])
 app.include_router(stream.router, prefix="/stream", tags=["stream"])
+app.include_router(shot.router,   prefix="/shot",   tags=["shot"])
 
 
 # ---------------------------------------------------------------------------

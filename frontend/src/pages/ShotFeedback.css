@@ -1,0 +1,161 @@
+/* ─── Shot Feedback Page ────────────────────────────────────── */
+
+/* Results layout: video left, stats right */
+.sf-results {
+  display: grid;
+  grid-template-columns: 1fr 320px;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+@media (max-width: 760px) {
+  .sf-results {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sf-video-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.sf-video {
+  width: 100%;
+  max-height: 420px;
+  border-radius: 8px;
+  background: #000;
+  display: block;
+}
+
+/* Stats card */
+.sf-stats-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.sf-stats-title {
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--text);
+  padding-bottom: 0.6rem;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 0.1rem;
+}
+
+/* Arc section */
+.sf-arc-section {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.sf-arc-svg {
+  flex-shrink: 0;
+  width: 120px;
+  height: 68px;
+  overflow: visible;
+}
+
+.sf-arc-info {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.sf-angle-num {
+  font-size: 2.25rem;
+  font-weight: 800;
+  color: var(--orange);
+  line-height: 1;
+}
+
+.sf-angle-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  margin-bottom: 0.2rem;
+}
+
+/* Badges */
+.sf-badge {
+  display: inline-block;
+  padding: 0.2rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.sf-badge-green  { background: rgba(34, 197, 94, 0.15);  color: #22c55e; }
+.sf-badge-yellow { background: rgba(234, 179, 8,  0.15);  color: #eab308; }
+.sf-badge-red    { background: rgba(239, 68,  68, 0.15);  color: #ef4444; }
+.sf-badge-grey   { background: rgba(148, 163, 184, 0.1);  color: #94a3b8; }
+
+/* Stat rows */
+.sf-stat-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.83rem;
+  padding: 0.3rem 0;
+  border-bottom: 1px solid rgba(51, 65, 85, 0.5);
+}
+
+.sf-stat-row:last-of-type {
+  border-bottom: none;
+}
+
+.sf-stat-label {
+  color: var(--text-muted);
+}
+
+.sf-stat-value {
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* Feedback list */
+.sf-feedback {
+  margin-top: 0.25rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--border);
+}
+
+.sf-feedback-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--orange);
+  margin-bottom: 0.5rem;
+}
+
+.sf-feedback-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+}
+
+.sf-feedback-list li {
+  font-size: 0.8rem;
+  color: var(--text-muted);
+  line-height: 1.45;
+  padding-left: 1rem;
+  position: relative;
+}
+
+.sf-feedback-list li::before {
+  content: '›';
+  position: absolute;
+  left: 0;
+  color: var(--orange);
+  font-weight: 700;
+}
