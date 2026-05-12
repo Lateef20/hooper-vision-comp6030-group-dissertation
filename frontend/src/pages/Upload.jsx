@@ -61,11 +61,22 @@ export default function Upload() {
 
   const handleClear = () => {
     clearInterval(pollRef.current)
+    if (inputRef.current) inputRef.current.value = ''
     setFile(null)
     setJobId(null)
     setProgress({ status: null, frame: 0, total: 0 })
     setDownloadUrl(null)
     setStreamUrl(null)
+    setError(null)
+  }
+
+  const handleCancel = async () => {
+    clearInterval(pollRef.current)
+    try {
+      if (jobId) await client.delete(`/video/cancel/${jobId}`)
+    } catch { /* ignore — we reset UI regardless */ }
+    setJobId(null)
+    setProgress({ status: null, frame: 0, total: 0 })
     setError(null)
   }
 
@@ -230,6 +241,11 @@ export default function Upload() {
         >
           {isRunning ? 'Analysing…' : 'Analyse Video'}
         </button>
+        {isRunning && (
+          <button className="btn btn-secondary" onClick={handleCancel}>
+            Cancel
+          </button>
+        )}
         {file && !isRunning && (
           <button className="btn btn-secondary" onClick={handleClear}>
             Clear

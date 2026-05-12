@@ -16,7 +16,27 @@ const SETTINGS_CONFIG = [
       { key: 'ballTrail',   label: 'Ball Trail', description: 'Show ball movement trail across recent frames' },
     ],
   },
+  {
+    group: 'Performance',
+    items: [
+      {
+        key: 'inferEveryFrame',
+        label: 'Full Accuracy Mode',
+        description: 'Run AI inference on every frame',
+        info: 'By default, YOLO runs on every 3rd frame for ~3× faster processing — detections are reused between runs. Enabling this runs inference on every frame for higher accuracy at the cost of significantly longer processing time.',
+      },
+    ],
+  },
 ]
+
+function InfoTooltip({ text }) {
+  return (
+    <span className="vs-info-wrap" onClick={(e) => e.stopPropagation()}>
+      <span className="vs-info-icon" tabIndex={0} aria-label="More information">ℹ</span>
+      <span className="vs-info-tooltip" role="tooltip">{text}</span>
+    </span>
+  )
+}
 
 export default function VideoSettings({ settings, onChange }) {
   const toggle = (key) => onChange({ ...settings, [key]: !settings[key] })
@@ -33,10 +53,13 @@ export default function VideoSettings({ settings, onChange }) {
         {SETTINGS_CONFIG.map(({ group, items }) => (
           <div key={group} className="vs-group">
             <p className="vs-group-label">{group}</p>
-            {items.map(({ key, label, description }) => (
+            {items.map(({ key, label, description, info }) => (
               <div key={key} className="vs-row" onClick={() => toggle(key)}>
                 <div className="vs-row-text">
-                  <span className="vs-row-label">{label}</span>
+                  <span className="vs-row-label">
+                    {label}
+                    {info && <InfoTooltip text={info} />}
+                  </span>
                   <span className="vs-row-desc">{description}</span>
                 </div>
                 <button
@@ -57,9 +80,10 @@ export default function VideoSettings({ settings, onChange }) {
 
 // Default settings export so Upload.jsx can initialise state easily
 export const defaultVideoSettings = {
-  boundingBoxes: true,
-  skeleton:      true,
-  labels:        true,
-  playerId:      false,
-  ballTrail:     false,
+  boundingBoxes:   true,
+  skeleton:        true,
+  labels:          true,
+  playerId:        false,
+  ballTrail:       false,
+  inferEveryFrame: false,
 }
