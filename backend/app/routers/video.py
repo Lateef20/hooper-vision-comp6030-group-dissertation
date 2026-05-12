@@ -20,12 +20,16 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _ALLOWED_SUFFIXES = {".mp4", ".mov", ".avi"}
-_OUTPUT_FOURCC = cv2.VideoWriter_fourcc(*"avc1")
-_OUTPUT_BACKEND = cv2.CAP_FFMPEG
+_OUTPUT_FOURCC = cv2.VideoWriter_fourcc(*"mp4v")  # widely compatible; change if you need a different format
 
 # Persistent storage — lives at backend/replays/
 _REPLAYS_DIR = Path(__file__).resolve().parents[3] / "replays"
 _JOBS_FILE = _REPLAYS_DIR / "jobs.json"
+
+_INFER_EVERY_N = 3               # run YOLO on every Nth frame; reuse detections for the rest
+_INFER_WIDTH = 640               # resize to this width before inference (downscale only)
+_MAX_UPLOAD_BYTES = 500 * 1024 * 1024  # 500 MB hard cap
+_CHUNK_SIZE = 1024 * 1024        # 1 MB streaming chunks
 
 
 def _ensure_dirs() -> None:
@@ -77,8 +81,27 @@ def _cleanup_files(*paths: str) -> None:
             pass
 
 
+def _scale_detections(detections: list, scale_x: float, scale_y: float) -> list:
+    return [
+        {**det, "bbox": [
+            det["bbox"][0] * scale_x,
+            det["bbox"][1] * scale_y,
+            det["bbox"][2] * scale_x,
+            det["bbox"][3] * scale_y,
+        ]}
+        for det in detections
+    ]
+
+
 def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: str, settings: dict) -> None:
     job = _jobs[job_id]
+
+    if job.get("cancelled"):
+        job["status"] = "cancelled"
+        _cleanup_files(tmp_in_path)
+        _save_jobs()
+        return
+
     job["status"] = "processing"
 
     try:
@@ -97,29 +120,47 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
             job_id, filename, width, height, fps, total_frames,
         )
 
-        writer = cv2.VideoWriter(tmp_out_path, _OUTPUT_BACKEND, _OUTPUT_FOURCC, fps, (width, height))
+        writer = cv2.VideoWriter(tmp_out_path, _OUTPUT_FOURCC, fps, (width, height))
         if not writer.isOpened():
             cap.release()
             raise RuntimeError("Failed to initialise video writer.")
 
+        # Precompute resize parameters — downscale only, never upscale small videos
+        if width > _INFER_WIDTH:
+            infer_h = int(height * _INFER_WIDTH / width)
+            scale_x = width / _INFER_WIDTH
+            scale_y = height / infer_h
+            do_resize = True
+        else:
+            scale_x = scale_y = 1.0
+            do_resize = False
+
+        infer_stride = 1 if settings.get("inferEveryFrame") else _INFER_EVERY_N
+        last_detections: list = []
         frame_index = 0
+        cancelled = False
         try:
             while True:
+                if job.get("cancelled"):
+                    cancelled = True
+                    break
+
                 ok, frame = cap.read()
                 if not ok:
                     break
 
-                try:
-                    detections = run_inference(frame)
-                    annotated = draw_annotations(frame, detections, settings)
-                except Exception as exc:
-                    logger.warning(
-                        "Job %s — inference failed on frame %d, skipping. Reason: %s",
-                        job_id, frame_index, exc,
-                    )
-                    annotated = frame
+                if frame_index % infer_stride == 0:
+                    try:
+                        infer_frame = cv2.resize(frame, (_INFER_WIDTH, infer_h)) if do_resize else frame
+                        raw = run_inference(infer_frame)
+                        last_detections = _scale_detections(raw, scale_x, scale_y) if do_resize else raw
+                    except Exception as exc:
+                        logger.warning(
+                            "Job %s — inference failed on frame %d: %s",
+                            job_id, frame_index, exc,
+                        )
 
-                writer.write(annotated)
+                writer.write(draw_annotations(frame, last_detections, settings))
                 frame_index += 1
                 job["frame"] = frame_index
 
@@ -128,6 +169,13 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
         finally:
             cap.release()
             writer.release()
+
+        if cancelled:
+            logger.info("Job %s — cancelled after %d frames", job_id, frame_index)
+            job["status"] = "cancelled"
+            _cleanup_files(tmp_in_path, tmp_out_path)
+            _save_jobs()
+            return
 
         logger.info("Job %s — finished %d frames for '%s'", job_id, frame_index, filename)
         job["output_path"] = tmp_out_path
@@ -154,8 +202,12 @@ async def model_status():
 
 
 @router.post("/upload")
-async def upload_video(file=File(...), settings: str = Form("{}")):
+async def upload_video(request: Request, file=File(...), settings: str = Form("{}")):
     _validate_upload(file)
+
+#    content_length = request.headers.get("content-length")
+#    if content_length and int(content_length) > _MAX_UPLOAD_BYTES:
+#        raise HTTPException(status_code=413, detail="File exceeds the 500 MB limit.")
 
     try:
         parsed_settings = json.loads(settings)
@@ -165,9 +217,23 @@ async def upload_video(file=File(...), settings: str = Form("{}")):
     job_id = str(uuid.uuid4())
 
     tmp_in = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
-    tmp_in.write(await file.read())
-    tmp_in.flush()
-    tmp_in.close()
+    tmp_in_path = tmp_in.name
+    try:
+        bytes_written = 0
+        while True:
+            chunk = await file.read(_CHUNK_SIZE)
+            if not chunk:
+                break
+            bytes_written += len(chunk)
+            if bytes_written > _MAX_UPLOAD_BYTES:
+                raise HTTPException(status_code=413, detail="File exceeds the 500 MB limit.")
+            tmp_in.write(chunk)
+        tmp_in.flush()
+        tmp_in.close()
+    except Exception:
+        tmp_in.close()
+        _cleanup_files(tmp_in_path)
+        raise
 
     _ensure_dirs()
     out_path = str(_REPLAYS_DIR / f"{job_id}.mp4")
@@ -186,7 +252,7 @@ async def upload_video(file=File(...), settings: str = Form("{}")):
         _executor,
         _process_video,
         job_id,
-        tmp_in.name,
+        tmp_in_path,
         out_path,
         file.filename or "video",
         parsed_settings,
@@ -206,6 +272,17 @@ async def get_progress(job_id: str):
         "total": job["total"],
         "error": job["error"],
     }
+
+
+@router.delete("/cancel/{job_id}")
+async def cancel_job(job_id: str):
+    job = _jobs.get(job_id)
+    if job is None:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    if job["status"] not in ("queued", "processing"):
+        raise HTTPException(status_code=400, detail="Job is not running.")
+    job["cancelled"] = True
+    return {"ok": True}
 
 
 @router.get("/stream/{job_id}")
