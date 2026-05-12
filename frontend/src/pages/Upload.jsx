@@ -61,6 +61,7 @@ export default function Upload() {
 
   const handleClear = () => {
     clearInterval(pollRef.current)
+    if (inputRef.current) inputRef.current.value = ''
     setFile(null)
     setJobId(null)
     setProgress({ status: null, frame: 0, total: 0 })

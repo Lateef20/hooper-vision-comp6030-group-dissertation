@@ -20,7 +20,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 _ALLOWED_SUFFIXES = {".mp4", ".mov", ".avi"}
-_OUTPUT_FOURCC = cv2.VideoWriter_fourcc(*"mp4v")  # widely compatible; change if you need a different format
+_OUTPUT_FOURCC = cv2.VideoWriter_fourcc(*"avc1")
 
 # Persistent storage — lives at backend/replays/
 _REPLAYS_DIR = Path(__file__).resolve().parents[3] / "replays"
