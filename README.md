@@ -78,7 +78,12 @@ Use `http://localhost:8000/health` to verify the server is running, or `http://l
 
 ---
 
-### 2.1 Backend tests
+### 2.1 .Env file 
+
+Copy backend/.env.example → backend/.env and fill in the values with secrets shared
+
+
+### 2.2 Backend tests
 
 Backend tests live in `backend/tests/` and use `pytest`.
 
@@ -158,7 +163,7 @@ The app will be available at `http://localhost:5173`.
 comp6030-group-project/
 ├── backend/
 │   ├── app/
-│   │   ├── core/          # Config / settings
+│   │   ├── core/          # Config, settings, rate limiter
 │   │   ├── models/        # Pydantic schemas
 │   │   ├── routers/       # API route handlers
 │   │   │   ├── video.py   # Upload + async job processing
@@ -184,3 +189,22 @@ comp6030-group-project/
 git config --global user.name "Your Name"
 git config --global user.email "your.email@kent.ac.uk"
 ```
+
+## Cloudflare R2
+
+optional
+ Without these, processed videos are stored on local disk (they disappear on every restart).
+
+Setup steps:
+1. Create a free Cloudflare account at https://dash.cloudflare.com
+2. Go to R2 Object Storage → Create bucket  (e.g. "hooper-vision")
+3. On the bucket settings page, enable "Public access" (R2.dev subdomain)
+   Copy the public URL shown (e.g. https://pub-abc123.r2.dev)
+4. Go to R2 → Manage R2 API tokens → Create API token
+   Permissions: Object Read & Write on your bucket
+   Copy the Account ID, Access Key ID, and Secret Access Key
+5. Configure R2 bucket CORS (only needed if you ever proxy bytes directly;
+   In the bucket → Settings → CORS policy, add:
+     [{"AllowedOrigins":["*"],"AllowedMethods":["GET"],"AllowedHeaders":["*"]}]
+6. Fill in the values below and rename this file to .env
+* Already configured, .env shared with team 
