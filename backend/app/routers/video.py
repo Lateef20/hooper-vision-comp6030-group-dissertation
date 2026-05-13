@@ -7,12 +7,14 @@ import os
 import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import cv2
 from fastapi import APIRouter, File, Form, HTTPException, Request
-from fastapi.responses import FileResponse, StreamingResponse
+from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 
+from app.services import storage
 from app.services.inference import draw_annotations, get_model, run_inference
 
 logger = logging.getLogger(__name__)
@@ -60,8 +62,40 @@ def _save_jobs() -> None:
         logger.warning("Failed to persist jobs to disk")
 
 
+def _is_expired(job: dict) -> bool:
+    expires_at = job.get("expires_at")
+    if not expires_at:
+        return False
+    try:
+        return datetime.fromisoformat(expires_at) <= datetime.now(timezone.utc)
+    except ValueError:
+        return False
+
+
+def _evict_job(job_id: str) -> None:
+    """Remove a job and delete its associated video from R2 or local disk."""
+    job = _jobs.pop(job_id, None)
+    if not job:
+        return
+    if job.get("storage") == "r2":
+        storage.delete(f"{job_id}.mp4")
+    elif job.get("output_path"):
+        _cleanup_files(job["output_path"])
+
+
+def _cleanup_expired() -> None:
+    """Evict all jobs whose TTL has passed. Called at server startup."""
+    expired = [jid for jid, job in list(_jobs.items()) if _is_expired(job)]
+    for jid in expired:
+        _evict_job(jid)
+        logger.info("Evicted expired job %s", jid)
+    if expired:
+        _save_jobs()
+
+
 _jobs: dict[str, dict] = _load_jobs()
 _executor = ThreadPoolExecutor(max_workers=2)
+_cleanup_expired()  # Remove videos that expired while the server was offline
 
 
 def _validate_upload(file) -> None:
@@ -93,7 +127,7 @@ def _scale_detections(detections: list, scale_x: float, scale_y: float) -> list:
     ]
 
 
-def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: str, settings: dict) -> None:
+def _process_video(job_id: str, tmp_in_path: str, out_path: str, filename: str, settings_dict: dict) -> None:
     job = _jobs[job_id]
 
     if job.get("cancelled"):
@@ -120,7 +154,7 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
             job_id, filename, width, height, fps, total_frames,
         )
 
-        writer = cv2.VideoWriter(tmp_out_path, _OUTPUT_FOURCC, fps, (width, height))
+        writer = cv2.VideoWriter(out_path, _OUTPUT_FOURCC, fps, (width, height))
         if not writer.isOpened():
             cap.release()
             raise RuntimeError("Failed to initialise video writer.")
@@ -135,7 +169,7 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
             scale_x = scale_y = 1.0
             do_resize = False
 
-        infer_stride = 1 if settings.get("inferEveryFrame") else _INFER_EVERY_N
+        infer_stride = 1 if settings_dict.get("inferEveryFrame") else _INFER_EVERY_N
         last_detections: list = []
         frame_index = 0
         cancelled = False
@@ -160,7 +194,7 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
                             job_id, frame_index, exc,
                         )
 
-                writer.write(draw_annotations(frame, last_detections, settings))
+                writer.write(draw_annotations(frame, last_detections, settings_dict))
                 frame_index += 1
                 job["frame"] = frame_index
 
@@ -173,12 +207,31 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
         if cancelled:
             logger.info("Job %s — cancelled after %d frames", job_id, frame_index)
             job["status"] = "cancelled"
-            _cleanup_files(tmp_in_path, tmp_out_path)
+            _cleanup_files(tmp_in_path, out_path)
             _save_jobs()
             return
 
         logger.info("Job %s — finished %d frames for '%s'", job_id, frame_index, filename)
-        job["output_path"] = tmp_out_path
+
+        expires_at = (
+            datetime.now(timezone.utc) + timedelta(days=storage.VIDEO_TTL_DAYS)
+        ).isoformat()
+
+        # Try R2 first; fall back to local disk if R2 is not configured or upload fails
+        r2_url = storage.upload(out_path, f"{job_id}.mp4")
+        if r2_url:
+            logger.info("Job %s — uploaded to R2: %s", job_id, r2_url)
+            job["output_url"] = r2_url
+            job["output_path"] = None
+            job["storage"] = "r2"
+            _cleanup_files(out_path)  # local copy no longer needed
+        else:
+            logger.info("Job %s — R2 not available, keeping on local disk", job_id)
+            job["output_url"] = None
+            job["output_path"] = out_path
+            job["storage"] = "local"
+
+        job["expires_at"] = expires_at
         job["filename"] = filename
         job["status"] = "done"
         _cleanup_files(tmp_in_path)
@@ -188,7 +241,7 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
         logger.exception("Job %s — unexpected error", job_id)
         job["status"] = "error"
         job["error"] = str(exc)
-        _cleanup_files(tmp_in_path, tmp_out_path)
+        _cleanup_files(tmp_in_path, out_path)
         _save_jobs()
 
 
@@ -243,6 +296,9 @@ async def upload_video(request: Request, file=File(...), settings: str = Form("{
         "frame": 0,
         "total": 0,
         "output_path": None,
+        "output_url": None,
+        "storage": None,
+        "expires_at": None,
         "filename": file.filename or "video",
         "error": None,
     }
@@ -271,6 +327,7 @@ async def get_progress(job_id: str):
         "frame": job["frame"],
         "total": job["total"],
         "error": job["error"],
+        "expires_at": job.get("expires_at"),
     }
 
 
@@ -287,21 +344,33 @@ async def cancel_job(job_id: str):
 
 @router.get("/stream/{job_id}")
 async def stream_video(job_id: str, request: Request):
-    """Serve the annotated video with range request support for in-browser scrubbing."""
+    """Serve the annotated video. Redirects to R2 when available, else streams local file."""
     job = _jobs.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
     if job["status"] != "done":
         raise HTTPException(status_code=202, detail="Processing not complete yet.")
 
-    output_path = job["output_path"]
+    if _is_expired(job):
+        _evict_job(job_id)
+        _save_jobs()
+        raise HTTPException(status_code=410, detail="Video has expired and been deleted.")
+
+    # R2 path — redirect; browser follows and streams directly from R2 (free egress)
+    if job.get("storage") == "r2":
+        url = job.get("output_url")
+        if not url:
+            raise HTTPException(status_code=404, detail="Video URL not found.")
+        return RedirectResponse(url=url, status_code=302)
+
+    # Local fallback — stream with HTTP range support for in-browser scrubbing
+    output_path = job.get("output_path")
     if not output_path or not Path(output_path).exists():
         raise HTTPException(status_code=404, detail="Video file not found on server.")
 
     file_size = Path(output_path).stat().st_size
     range_header = request.headers.get("Range")
 
-    # No range header — serve the full file
     if not range_header:
         return FileResponse(
             path=output_path,
@@ -309,7 +378,6 @@ async def stream_video(job_id: str, request: Request):
             headers={"Accept-Ranges": "bytes", "Content-Length": str(file_size)},
         )
 
-    # Parse the Range header e.g. "bytes=0-1023"
     try:
         range_val = range_header.strip().replace("bytes=", "")
         start_str, end_str = range_val.split("-")
@@ -363,14 +431,27 @@ async def get_result(job_id: str):
     if status == "error":
         raise HTTPException(status_code=500, detail=job["error"] or "Processing failed.")
 
-    output_path = job["output_path"]
+    if _is_expired(job):
+        _evict_job(job_id)
+        _save_jobs()
+        raise HTTPException(status_code=410, detail="Video has expired and been deleted.")
+
+    # R2 path — redirect to R2 URL for download
+    if job.get("storage") == "r2":
+        url = job.get("output_url")
+        if not url:
+            raise HTTPException(status_code=404, detail="Video URL not found.")
+        return RedirectResponse(url=url, status_code=302)
+
+    # Local fallback
+    output_path = job.get("output_path")
     if not output_path or not Path(output_path).exists():
         raise HTTPException(status_code=404, detail="Video file not found on server.")
 
-    # No longer deletes the job or the file — replay needs it to persist
+    download_name = job.get("filename", "annotated_output.mp4")
     return FileResponse(
         path=output_path,
         media_type="video/mp4",
-        filename=job.get("filename", "annotated_output.mp4"),
-        headers={"Content-Disposition": f'attachment; filename="{job.get("filename", "annotated_output.mp4")}"'},
+        filename=download_name,
+        headers={"Content-Disposition": f'attachment; filename="{download_name}"'},
     )

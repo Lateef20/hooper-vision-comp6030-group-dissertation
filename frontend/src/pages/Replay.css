@@ -146,6 +146,24 @@
     background: rgba(239, 68, 68, 0.1);
   }
 
+  .replay-session-expiry {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+  }
+
+  .replay-session-expiry.expiring-soon {
+    color: #f59e0b;
+  }
+
+  .replay-session-expiry.expired {
+    color: #ef4444;
+    font-weight: 500;
+  }
+
+  .replay-session-item.expired {
+    opacity: 0.55;
+  }
+
   .replay-rename-input {
     font-size: 0.83rem;
     font-weight: 500;
