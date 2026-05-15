@@ -18,7 +18,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-_ALLOWED_SUFFIXES = {".mp4", ".mov", ".avi"}
+_ALLOWED_SUFFIXES = {".mp4", ".mov", ".avi", ".webm"}
 # H.264 via Windows Media Foundation — produces browser-compatible MP4
 _OUTPUT_FOURCC = cv2.VideoWriter_fourcc(*"avc1")
 _OUTPUT_BACKEND = cv2.CAP_MSMF
@@ -40,8 +40,9 @@ def _cleanup_files(*paths: str) -> None:
     for p in paths:
         try:
             os.unlink(p)
-        except OSError:
-            pass
+            logger.debug("Deleted temp file: %s", p)
+        except OSError as e:
+            logger.debug("Could not delete temp file %s: %s", p, e)
 
 
 class _Cleanup:
@@ -87,6 +88,10 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
                 try:
                     detections = run_inference(frame)
                     annotated = draw_annotations(frame, detections)
+                    logger.debug(
+                        "Job %s — frame %d: %d detection(s)",
+                        job_id, frame_index, len(detections),
+                    )
                 except Exception as exc:  # noqa: BLE001
                     logger.warning(
                         "Job %s — inference failed on frame %d, skipping. Reason: %s",
@@ -97,9 +102,7 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
                 writer.write(annotated)
                 frame_index += 1
                 job["frame"] = frame_index
-
-                if frame_index % 100 == 0:
-                    logger.info("Job %s — %d/%d frames", job_id, frame_index, total_frames)
+                logger.debug("Job %s — %d/%d frames", job_id, frame_index, total_frames)
         finally:
             cap.release()
             writer.release()
@@ -131,13 +134,19 @@ async def upload_video(file: UploadFile = File(...)):
 
     job_id = str(uuid.uuid4())
 
+    content = await file.read()
+    size_mb = len(content) / 1024 / 1024
+    logger.info("Upload received: '%s' (%.2f MB)", file.filename, size_mb)
+
     tmp_in = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
-    tmp_in.write(await file.read())
+    tmp_in.write(content)
     tmp_in.flush()
     tmp_in.close()
+    logger.debug("Saved upload to: %s", tmp_in.name)
 
     tmp_out = tempfile.NamedTemporaryFile(suffix=".mp4", delete=False)
     tmp_out.close()
+    logger.debug("Output will be written to: %s", tmp_out.name)
 
     _jobs[job_id] = {
         "status": "queued",
@@ -146,6 +155,7 @@ async def upload_video(file: UploadFile = File(...)):
         "output_path": None,
         "error": None,
     }
+    logger.info("Job %s queued for '%s'", job_id, file.filename)
 
     loop = asyncio.get_running_loop()
     loop.run_in_executor(
@@ -181,7 +191,7 @@ async def stream_video(job_id: str):
         raise HTTPException(status_code=404, detail="Job not found.")
     if job["status"] != "done":
         raise HTTPException(status_code=202, detail="Processing not complete yet.")
-
+    logger.info("Serving video stream for job %s", job_id)
     return FileResponse(
         path=job["output_path"],
         media_type="video/mp4",
@@ -202,12 +212,10 @@ async def get_result(job_id: str):
         raise HTTPException(status_code=500, detail=job["error"] or "Processing failed.")
 
     output_path = job["output_path"]
-    _jobs.pop(job_id, None)
-
+    logger.info("Download requested for job %s — file kept for continued streaming", job_id)
     return FileResponse(
         path=output_path,
         media_type="video/mp4",
         filename="annotated_output.mp4",
         headers={"Content-Disposition": 'attachment; filename="annotated_output.mp4"'},
-        background=_Cleanup(output_path),
     )

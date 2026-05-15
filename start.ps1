@@ -36,7 +36,17 @@ $Backend = Start-Process -NoNewWindow -PassThru -FilePath "cmd.exe" -ArgumentLis
 $Frontend = Start-Process -NoNewWindow -PassThru -FilePath "cmd.exe" -ArgumentList "/c npm run dev" -WorkingDirectory "$Root\frontend"
 
 try {
-    Wait-Process -Id $Backend.Id, $Frontend.Id
+    # Poll instead of Wait-Process: Start-Sleep is reliably interrupted by Ctrl+C,
+    # whereas Wait-Process blocks on a Win32 handle and misses the signal ~50% of
+    # the time. Also exit early if one process crashes so the other gets cleaned up.
+    while (-not $Backend.HasExited -and -not $Frontend.HasExited) {
+        Start-Sleep -Milliseconds 300
+    }
 } finally {
-    Stop-Process -Id $Backend.Id, $Frontend.Id -ErrorAction SilentlyContinue
+    Write-Host "`nStopping servers..."
+    # /F = force, /T = kill entire process tree (catches uvicorn workers, vite, etc.)
+    # Without /T, Stop-Process only kills cmd.exe and leaves python/node as orphans.
+    taskkill /F /T /PID $Backend.Id  2>$null | Out-Null
+    taskkill /F /T /PID $Frontend.Id 2>$null | Out-Null
+    Write-Host "Done."
 }

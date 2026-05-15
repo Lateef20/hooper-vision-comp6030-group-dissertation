@@ -10,7 +10,7 @@ from ultralytics import YOLO
 
 logger = logging.getLogger(__name__)
 
-MODEL_PATH: Path = Path(__file__).resolve().parents[2] / "models" / "player_and_ball_detector_v2.pt"
+MODEL_PATH: Path = Path(__file__).resolve().parents[2] / "models" / "5class_model.pt"
 
 _model: YOLO | None = None
 
@@ -41,9 +41,14 @@ def load_model() -> None:
             f"YOLOv8 weights not found at expected path: {MODEL_PATH}"
         )
 
-    logger.info("Loading YOLOv8 model from %s …", MODEL_PATH)
+    size_mb = MODEL_PATH.stat().st_size / 1024 / 1024
+    logger.info("Loading model: %s (%.1f MB) …", MODEL_PATH.name, size_mb)
     _model = YOLO(str(MODEL_PATH))
-    logger.info("Model loaded successfully from %s", MODEL_PATH)
+    class_names = list(_model.names.values()) if hasattr(_model, "names") else []
+    logger.info(
+        "Model loaded: %s — %d classes: %s",
+        MODEL_PATH.name, len(class_names), ", ".join(class_names),
+    )
 
 
 def get_model() -> YOLO:
@@ -69,14 +74,27 @@ def run_inference(frame: np.ndarray) -> list[Detection]:
             x1, y1, x2, y2 = box.xyxy[0].tolist()
             conf: float = float(box.conf[0])
             cls_id: int = int(box.cls[0])
+            cls_name = names.get(cls_id, str(cls_id))
             detections.append(
                 Detection(
                     bbox=[x1, y1, x2, y2],
                     confidence=round(conf, 4),
                     class_id=cls_id,
-                    class_name=names.get(cls_id, str(cls_id)),
+                    class_name=cls_name,
                 )
             )
+            logger.debug(
+                "Detection: %s conf=%.2f bbox=[%.0f,%.0f,%.0f,%.0f]",
+                cls_name, conf, x1, y1, x2, y2,
+            )
+
+    if detections:
+        counts: dict[str, int] = {}
+        for d in detections:
+            counts[d["class_name"]] = counts.get(d["class_name"], 0) + 1
+        logger.debug("Inference result: %s", ", ".join(f"{v} {k}" for k, v in counts.items()))
+    else:
+        logger.debug("Inference result: no detections")
 
     return detections
 

@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom'
 import Navbar from './components/Navbar'
 import Dashboard from './pages/Dashboard'
 import LiveView from './pages/LiveView'
+import Logs from './pages/Logs'
 import Menu from './pages/Menu'
 import Replay from './pages/Replay'
 import ShotFeedback from './pages/ShotFeedback'
@@ -19,6 +20,7 @@ export default function App() {
           <Route path="/live" element={<LiveView />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/replay" element={<Replay />} />
+          <Route path="/logs" element={<Logs />} />
         </Routes>
       </main>
     </div>

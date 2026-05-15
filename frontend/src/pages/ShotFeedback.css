@@ -1,5 +1,239 @@
 /* ─── Shot Feedback Page ────────────────────────────────────── */
 
+/* ── Results stack (replaces old sf-results grid) ── */
+.sf-results-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+/* Full-width video wrapper */
+.sf-video-full-wrap {
+  display: flex;
+  flex-direction: column;
+}
+
+.sf-video-full {
+  width: 100%;
+  max-height: 520px;
+  border-radius: 8px;
+  background: #000;
+  display: block;
+}
+
+/* Summary card */
+.sf-summary-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 1.25rem 1.5rem;
+}
+
+.sf-summary-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--text-muted);
+  margin-bottom: 1rem;
+}
+
+.sf-summary-stats {
+  display: flex;
+  gap: 2.5rem;
+  flex-wrap: wrap;
+}
+
+.sf-summary-big {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.sf-summary-num {
+  font-size: 2rem;
+  font-weight: 800;
+  color: var(--orange);
+  line-height: 1;
+}
+
+.sf-summary-label {
+  font-size: 0.72rem;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+}
+
+/* Shots grid — 2 columns on wide, 1 on mobile */
+.sf-shots-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 1.25rem;
+}
+
+/* Individual shot wrapper */
+.sf-shot-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.sf-shot-header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.sf-shot-pill {
+  background: var(--orange);
+  color: #fff;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  padding: 0.2rem 0.65rem;
+  border-radius: 999px;
+}
+
+.sf-shot-frames {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+@media (max-width: 640px) {
+  .sf-shots-grid { grid-template-columns: 1fr; }
+  .sf-summary-stats { gap: 1.5rem; }
+  .sf-summary-num { font-size: 1.6rem; }
+}
+
+/* Mode toggle */
+.sf-mode-toggle {
+  display: inline-flex;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 0.2rem;
+  gap: 0.2rem;
+}
+
+.sf-mode-btn {
+  padding: 0.4rem 1.1rem;
+  border-radius: 999px;
+  border: none;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s;
+}
+
+.sf-mode-btn:hover { color: var(--text); }
+
+.sf-mode-btn-active {
+  background: var(--orange);
+  color: #fff;
+}
+
+/* Camera container */
+.sf-camera-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.85rem;
+}
+
+.sf-device-select {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  color: var(--text);
+  font-size: 0.85rem;
+  padding: 0.45rem 0.75rem;
+  cursor: pointer;
+  max-width: 360px;
+}
+
+.sf-device-select:disabled { opacity: 0.5; cursor: default; }
+
+/* Preview wrapper — 16:9 aspect ratio */
+.sf-preview-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 560px;
+  aspect-ratio: 16 / 9;
+  background: #000;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 2px solid transparent;
+  transition: border-color 0.2s;
+}
+
+.sf-preview-wrap.sf-recording-active { border-color: #ef4444; }
+
+.sf-preview {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* Recording badge overlay */
+.sf-rec-badge {
+  position: absolute;
+  top: 0.6rem;
+  left: 0.6rem;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: rgba(0, 0, 0, 0.65);
+  color: #ef4444;
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+.sf-rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #ef4444;
+  animation: sf-pulse 1s ease-in-out infinite;
+}
+
+@keyframes sf-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.3; }
+}
+
+.sf-stop-btn { background: #ef4444; }
+.sf-stop-btn:hover { background: #dc2626; }
+
+/* Body mechanics section divider in stats card */
+.sf-section {
+  border-top: 1px solid var(--border);
+  padding-top: 0.75rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+
+.sf-section-title {
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  margin-bottom: 0.5rem;
+}
+
+.sf-stat-inline {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
 /* Results layout: video left, stats right */
 .sf-results {
   display: grid;

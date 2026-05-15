@@ -3,10 +3,11 @@ import logoImg from '../assets/logo.png'
 import './Navbar.css'
 
 const links = [
-  { to: '/upload',    label: 'Upload',    icon: '📤' },
-  { to: '/live',      label: 'Live View', icon: '📷' },
-  { to: '/replay',    label: 'Replay',    icon: '▶️' },
-  { to: '/dashboard', label: 'Dashboard', icon: '📊' },
+  { to: '/upload',    label: 'Upload',        icon: '📤' },
+  { to: '/shot',      label: 'Shot Feedback', icon: '🏀' },
+  { to: '/replay',    label: 'Replay',        icon: '▶️' },
+  { to: '/dashboard', label: 'Dashboard',     icon: '📊' },
+  { to: '/logs',      label: 'Logs',          icon: '🖥️' },
 ]
 
 export default function Navbar() {
