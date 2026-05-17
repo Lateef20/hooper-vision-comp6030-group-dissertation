@@ -123,3 +123,52 @@
   .vs-toggle-on .vs-toggle-thumb {
     transform: translateX(18px);
   }
+
+  /* Info icon + tooltip */
+  .vs-info-wrap {
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    margin-left: 0.35rem;
+    vertical-align: middle;
+  }
+
+  .vs-info-icon {
+    font-size: 0.75rem;
+    color: var(--text-muted);
+    cursor: default;
+    line-height: 1;
+    user-select: none;
+    opacity: 0.7;
+    transition: opacity 0.15s;
+  }
+
+  .vs-info-wrap:hover .vs-info-icon,
+  .vs-info-wrap:focus-within .vs-info-icon {
+    opacity: 1;
+    color: var(--orange);
+  }
+
+  .vs-info-tooltip {
+    display: none;
+    position: absolute;
+    bottom: calc(100% + 8px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: 260px;
+    background: #1e2435;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 0.6rem 0.75rem;
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--text-muted);
+    z-index: 100;
+    pointer-events: none;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+
+  .vs-info-wrap:hover .vs-info-tooltip,
+  .vs-info-wrap:focus-within .vs-info-tooltip {
+    display: block;
+  }

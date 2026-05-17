@@ -9,24 +9,76 @@ function getSessions() {
   }
 }
 
+function saveSessions(sessions) {
+  localStorage.setItem('hv_sessions', JSON.stringify(sessions))
+}
+
 export default function Replay() {
   const [sessions, setSessions] = useState([])
   const [selected, setSelected] = useState(null)
   const [videoError, setVideoError] = useState(false)
+  const [editingId, setEditingId] = useState(null)
+  const [editValue, setEditValue] = useState('')
   const videoRef = useRef(null)
 
   useEffect(() => {
     setSessions(getSessions())
   }, [])
 
-  const handleSelect = (session) => {
-    setSelected(session)
-    setVideoError(false)
+  const isExpired = (expiresAt) => expiresAt && new Date(expiresAt) <= new Date()
+
+  const formatExpiry = (expiresAt) => {
+    if (!expiresAt) return null
+    const d = new Date(expiresAt)
+    const now = new Date()
+    if (d <= now) return { label: 'Expired', cls: 'expired' }
+    const hoursLeft = (d - now) / 3_600_000
+    if (hoursLeft < 24) return { label: `Expires in ${Math.round(hoursLeft)}h`, cls: 'expiring-soon' }
+    return {
+      label: `Expires ${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}`,
+      cls: '',
+    }
   }
 
-  const handleVideoError = () => {
-    setVideoError(true)
+  const handleSelect = (session) => {
+    if (editingId) return
+    setSelected(session)
+    // Pre-empt the video error state for sessions we already know are expired
+    setVideoError(isExpired(session.expiresAt))
   }
+
+  const handleDelete = (jobId, e) => {
+    e.stopPropagation()
+    const updated = sessions.filter(s => s.jobId !== jobId)
+    saveSessions(updated)
+    setSessions(updated)
+    if (selected?.jobId === jobId) setSelected(null)
+  }
+
+  const handleRenameStart = (jobId, currentName, e) => {
+    e.stopPropagation()
+    setEditingId(jobId)
+    setEditValue(currentName)
+  }
+
+  const handleRenameCommit = (jobId) => {
+    const trimmed = editValue.trim()
+    if (!trimmed) {
+      setEditingId(null)
+      return
+    }
+    const updated = sessions.map(s =>
+      s.jobId === jobId ? { ...s, filename: trimmed } : s
+    )
+    saveSessions(updated)
+    setSessions(updated)
+    if (selected?.jobId === jobId) setSelected(prev => ({ ...prev, filename: trimmed }))
+    setEditingId(null)
+  }
+
+  const handleRenameCancel = () => setEditingId(null)
+
+  const handleVideoError = () => setVideoError(true)
 
   const formatDate = (iso) => {
     const d = new Date(iso)
@@ -65,14 +117,48 @@ export default function Replay() {
               {sessions.map((s) => (
                 <li
                   key={s.jobId}
-                  className={`replay-session-item ${selected?.jobId === s.jobId ? 'active' : ''}`}
+                  className={`replay-session-item ${selected?.jobId === s.jobId ? 'active' : ''} ${isExpired(s.expiresAt) ? 'expired' : ''}`}
                   onClick={() => handleSelect(s)}
                 >
                   <span className="replay-session-icon">🎬</span>
                   <div className="replay-session-info">
-                    <span className="replay-session-name">{s.filename}</span>
+                    {editingId === s.jobId ? (
+                      <input
+                        className="replay-rename-input"
+                        value={editValue}
+                        autoFocus
+                        onChange={e => setEditValue(e.target.value)}
+                        onBlur={() => handleRenameCommit(s.jobId)}
+                        onKeyDown={e => {
+                          if (e.key === 'Enter') handleRenameCommit(s.jobId)
+                          if (e.key === 'Escape') handleRenameCancel()
+                        }}
+                        onClick={e => e.stopPropagation()}
+                      />
+                    ) : (
+                      <span
+                        className="replay-session-name"
+                        onDoubleClick={e => handleRenameStart(s.jobId, s.filename, e)}
+                        title="Double-click to rename"
+                      >
+                        {s.filename}
+                      </span>
+                    )}
                     <span className="replay-session-date">{formatDate(s.timestamp)}</span>
+                    {s.expiresAt && (() => {
+                      const exp = formatExpiry(s.expiresAt)
+                      return exp ? (
+                        <span className={`replay-session-expiry ${exp.cls}`}>{exp.label}</span>
+                      ) : null
+                    })()}
                   </div>
+                  <button
+                    className="replay-session-delete"
+                    onClick={e => handleDelete(s.jobId, e)}
+                    title="Delete session"
+                  >
+                    ×
+                  </button>
                 </li>
               ))}
             </ul>
@@ -94,8 +180,10 @@ export default function Replay() {
               <span className="replay-player-icon">⚠</span>
               <p className="replay-player-empty-title">Video unavailable</p>
               <p className="replay-player-empty-sub">
-                The annotated video for <strong>{selected.filename}</strong> is no longer stored
-                on the server. Re-upload and analyse the file to generate a new replay.
+                {isExpired(selected.expiresAt)
+                  ? <>The annotated video for <strong>{selected.filename}</strong> has expired and been deleted. Re-upload and analyse the file to generate a new replay.</>
+                  : <>The annotated video for <strong>{selected.filename}</strong> is no longer stored on the server. Re-upload and analyse the file to generate a new replay.</>
+                }
               </p>
             </div>
           ) : (
@@ -110,7 +198,7 @@ export default function Replay() {
                 className="replay-video"
                 controls
                 onError={handleVideoError}
-                src={`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/video/result/${selected.jobId}`}
+                src={`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/video/stream/${selected.jobId}`}
               />
             </div>
           )}

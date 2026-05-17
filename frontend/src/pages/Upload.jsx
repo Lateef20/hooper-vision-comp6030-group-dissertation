@@ -31,7 +31,12 @@ export default function Upload() {
           // Save session to localStorage for Replay page
           try {
             const sessions = JSON.parse(localStorage.getItem('hv_sessions') || '[]')
-            sessions.unshift({ jobId, filename: file?.name || 'video', timestamp: new Date().toISOString() })
+            sessions.unshift({
+              jobId,
+              filename: file?.name || 'video',
+              timestamp: new Date().toISOString(),
+              expiresAt: data.expires_at || null,
+            })
             localStorage.setItem('hv_sessions', JSON.stringify(sessions.slice(0, 20)))
           } catch { /* silently ignore storage errors */ }
         } else if (data.status === 'error') {
@@ -61,11 +66,22 @@ export default function Upload() {
 
   const handleClear = () => {
     clearInterval(pollRef.current)
+    if (inputRef.current) inputRef.current.value = ''
     setFile(null)
     setJobId(null)
     setProgress({ status: null, frame: 0, total: 0 })
     setDownloadUrl(null)
     setStreamUrl(null)
+    setError(null)
+  }
+
+  const handleCancel = async () => {
+    clearInterval(pollRef.current)
+    try {
+      if (jobId) await client.delete(`/video/cancel/${jobId}`)
+    } catch { /* ignore — we reset UI regardless */ }
+    setJobId(null)
+    setProgress({ status: null, frame: 0, total: 0 })
     setError(null)
   }
 
@@ -230,6 +246,11 @@ export default function Upload() {
         >
           {isRunning ? 'Analysing…' : 'Analyse Video'}
         </button>
+        {isRunning && (
+          <button className="btn btn-secondary" onClick={handleCancel}>
+            Cancel
+          </button>
+        )}
         {file && !isRunning && (
           <button className="btn btn-secondary" onClick={handleClear}>
             Clear
@@ -248,6 +269,10 @@ export default function Upload() {
           The video is sent to the Hooper Vision backend where a YOLO-based computer vision model
           detects players, tracks the ball, and extracts per-frame statistics. You can track
           real-time frame progress above while the server processes your clip.
+        </p>
+        <p style={{ marginTop: '0.6rem', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
+          Processed videos are stored temporarily and automatically deleted after 7 days.
+          Download your annotated video before it expires.
         </p>
       </div>
     </div>

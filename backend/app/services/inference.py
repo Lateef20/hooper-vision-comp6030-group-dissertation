@@ -99,37 +99,50 @@ def run_inference(frame: np.ndarray) -> list[Detection]:
     return detections
 
 
-def draw_annotations(frame: np.ndarray, detections: list[Detection]) -> np.ndarray:
+def draw_annotations(
+    frame: np.ndarray,
+    detections: list[Detection],
+    settings: dict | None = None,
+) -> np.ndarray:
+    if settings is None:
+        settings = {}
+
+    draw_boxes  = settings.get("boundingBoxes", True)
+    draw_labels = settings.get("labels", True)
+    # skeleton / playerId / ballTrail require pose estimation and tracking — not yet implemented
+
     annotated = frame.copy()
 
     for det in detections:
         x1, y1, x2, y2 = (int(v) for v in det["bbox"])
         cls_id = det["class_id"]
         colour = _PALETTE[cls_id % len(_PALETTE)]
-        label = f"{det['class_name']} {det['confidence']:.2f}"
 
-        cv2.rectangle(annotated, (x1, y1), (x2, y2), colour, thickness=2)
+        if draw_boxes:
+            cv2.rectangle(annotated, (x1, y1), (x2, y2), colour, thickness=2)
 
-        (text_w, text_h), baseline = cv2.getTextSize(
-            label, cv2.FONT_HERSHEY_SIMPLEX, fontScale=0.5, thickness=1
-        )
-        label_y = max(y1, text_h + baseline)
-        cv2.rectangle(
-            annotated,
-            (x1, label_y - text_h - baseline),
-            (x1 + text_w, label_y),
-            colour,
-            thickness=cv2.FILLED,
-        )
-        cv2.putText(
-            annotated,
-            label,
-            (x1, label_y - baseline),
-            cv2.FONT_HERSHEY_SIMPLEX,
-            fontScale=0.5,
-            color=(0, 0, 0),
-            thickness=1,
-            lineType=cv2.LINE_AA,
-        )
+        if draw_labels:
+            label = f"{det['class_name']} {det['confidence']:.2f}"
+            (text_w, text_h), baseline = cv2.getTextSize(
+                label, cv2.FONT_HERSHEY_SIMPLEX, fontScale=0.5, thickness=1
+            )
+            label_y = max(y1, text_h + baseline)
+            cv2.rectangle(
+                annotated,
+                (x1, label_y - text_h - baseline),
+                (x1 + text_w, label_y),
+                colour,
+                thickness=cv2.FILLED,
+            )
+            cv2.putText(
+                annotated,
+                label,
+                (x1, label_y - baseline),
+                cv2.FONT_HERSHEY_SIMPLEX,
+                fontScale=0.5,
+                color=(0, 0, 0),
+                thickness=1,
+                lineType=cv2.LINE_AA,
+            )
 
     return annotated
