@@ -32,6 +32,7 @@ _INFER_EVERY_N = 3               # run YOLO on every Nth frame; reuse detections
 _INFER_WIDTH = 640               # resize to this width before inference (downscale only)
 _MAX_UPLOAD_BYTES = 500 * 1024 * 1024  # 500 MB hard cap
 _CHUNK_SIZE = 1024 * 1024        # 1 MB streaming chunks
+_LOG_FILE = _REPLAYS_DIR / "processing_log.jsonl"
 
 
 def _ensure_dirs() -> None:
@@ -115,6 +116,31 @@ def _cleanup_files(*paths: str) -> None:
             pass
 
 
+def _write_log_entry(job_id: str, job: dict, settings: dict) -> None:
+    """Append a structured debug entry to the processing log (JSONL format)."""
+    entry = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "job_id": job_id,
+        "filename": job.get("filename"),
+        "status": job.get("status"),
+        "duration_seconds": job.get("processing_duration_seconds"),
+        "total_frames": job.get("total"),
+        "video_fps": job.get("video_fps"),
+        "resolution": job.get("resolution"),
+        "throughput_fps": job.get("throughput_fps"),
+        "avg_detections_per_frame": job.get("avg_detections"),
+        "storage": job.get("storage"),
+        "settings": settings,
+        "error": job.get("error"),
+    }
+    _ensure_dirs()
+    try:
+        with open(_LOG_FILE, "a") as f:
+            f.write(json.dumps(entry) + "\n")
+    except OSError:
+        logger.warning("Failed to write processing log entry for job %s", job_id)
+
+
 def _scale_detections(detections: list, scale_x: float, scale_y: float) -> list:
     return [
         {**det, "bbox": [
@@ -137,6 +163,10 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str, filename: str, 
         return
 
     job["status"] = "processing"
+    started_at = datetime.now(timezone.utc)
+    job["started_at"] = started_at.isoformat()
+    inference_runs = 0
+    total_detections = 0
 
     try:
         cap = cv2.VideoCapture(tmp_in_path)
@@ -149,6 +179,8 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str, filename: str, 
         total_frames: int = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
         job["total"] = total_frames
+        job["video_fps"] = round(fps, 2)
+        job["resolution"] = f"{width}x{height}"
         logger.info(
             "Job %s — processing '%s': %dx%d @ %.2f fps, ~%d frames",
             job_id, filename, width, height, fps, total_frames,
@@ -188,6 +220,8 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str, filename: str, 
                         infer_frame = cv2.resize(frame, (_INFER_WIDTH, infer_h)) if do_resize else frame
                         raw = run_inference(infer_frame)
                         last_detections = _scale_detections(raw, scale_x, scale_y) if do_resize else raw
+                        inference_runs += 1
+                        total_detections += len(raw)
                     except Exception as exc:
                         logger.warning(
                             "Job %s — inference failed on frame %d: %s",
@@ -204,14 +238,21 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str, filename: str, 
             cap.release()
             writer.release()
 
+        completed_at = datetime.now(timezone.utc)
+        duration = (completed_at - started_at).total_seconds()
+
         if cancelled:
-            logger.info("Job %s — cancelled after %d frames", job_id, frame_index)
+            logger.info("Job %s — cancelled after %d frames (%.1fs)", job_id, frame_index, duration)
             job["status"] = "cancelled"
             _cleanup_files(tmp_in_path, out_path)
             _save_jobs()
             return
 
-        logger.info("Job %s — finished %d frames for '%s'", job_id, frame_index, filename)
+        throughput = frame_index / duration if duration > 0 else 0
+        logger.info(
+            "Job %s — finished %d frames for '%s' in %.1fs (%.1f fps throughput)",
+            job_id, frame_index, filename, duration, throughput,
+        )
 
         expires_at = (
             datetime.now(timezone.utc) + timedelta(days=storage.VIDEO_TTL_DAYS)
@@ -233,15 +274,23 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str, filename: str, 
 
         job["expires_at"] = expires_at
         job["filename"] = filename
+        job["processing_duration_seconds"] = round(duration, 2)
+        job["throughput_fps"] = round(throughput, 1)
+        job["avg_detections"] = round(total_detections / inference_runs, 1) if inference_runs > 0 else 0
         job["status"] = "done"
         _cleanup_files(tmp_in_path)
+        _write_log_entry(job_id, job, settings_dict)
         _save_jobs()
 
     except Exception as exc:
-        logger.exception("Job %s — unexpected error", job_id)
+        completed_at = datetime.now(timezone.utc)
+        duration = (completed_at - started_at).total_seconds()
+        logger.exception("Job %s — unexpected error after %.1fs", job_id, duration)
         job["status"] = "error"
         job["error"] = str(exc)
+        job["processing_duration_seconds"] = round(duration, 2)
         _cleanup_files(tmp_in_path, out_path)
+        _write_log_entry(job_id, job, settings_dict)
         _save_jobs()
 
 
@@ -301,6 +350,12 @@ async def upload_video(request: Request, file=File(...), settings: str = Form("{
         "expires_at": None,
         "filename": file.filename or "video",
         "error": None,
+        "started_at": None,
+        "processing_duration_seconds": None,
+        "throughput_fps": None,
+        "avg_detections": None,
+        "video_fps": None,
+        "resolution": None,
     }
 
     loop = asyncio.get_running_loop()
@@ -328,6 +383,10 @@ async def get_progress(job_id: str):
         "total": job["total"],
         "error": job["error"],
         "expires_at": job.get("expires_at"),
+        "processing_duration_seconds": job.get("processing_duration_seconds"),
+        "throughput_fps": job.get("throughput_fps"),
+        "avg_detections": job.get("avg_detections"),
+        "video_fps": job.get("video_fps"),
     }
 
 
