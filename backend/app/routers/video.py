@@ -13,6 +13,7 @@ from fastapi import APIRouter, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 
 from app.services.inference import draw_annotations, get_model, run_inference
+from app.services.travel_detection_service import travel_detection
 
 logger = logging.getLogger(__name__)
 
@@ -129,6 +130,22 @@ def _process_video(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: s
         _cleanup_files(tmp_in_path, tmp_out_path)
 
 
+def _process_video_travel(job_id: str, tmp_in_path: str, tmp_out_path: str, filename: str) -> None:
+    job = _jobs[job_id]
+    job["status"] = "processing"
+
+    try:
+        travel_detection(tmp_in_path, tmp_out_path, job_id, filename, job, logger, False, True)
+        job["output_path"] = tmp_out_path
+        job["status"] = "done"
+        _cleanup_files(tmp_in_path)
+
+    except Exception as exc:
+        logger.exception("Job %s — unexpected error", job_id)
+        job["status"] = "error"
+        job["error"] = str(exc)
+        _cleanup_files(tmp_in_path, tmp_out_path)
+
 # ---------------------------------------------------------------------------
 # Endpoints
 # ---------------------------------------------------------------------------
@@ -175,7 +192,7 @@ async def upload_video(file: UploadFile = File(...)):
     loop = asyncio.get_event_loop()
     loop.run_in_executor(
         _executor,
-        _process_video,
+        _process_video_travel,
         job_id,
         tmp_in.name,
         tmp_out.name,
