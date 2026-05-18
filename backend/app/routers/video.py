@@ -16,6 +16,7 @@ from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 
 from app.services import storage
 from app.services.inference import draw_annotations, get_model, run_inference
+from app.services.travel_detection_service import travel_detection
 
 logger = logging.getLogger(__name__)
 
@@ -294,6 +295,45 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str, filename: str, 
         _save_jobs()
 
 
+def _process_video_travel(job_id: str, tmp_in_path: str, out_path: str, filename: str, settings_dict: dict) -> None:
+    job = _jobs[job_id]
+    job["status"] = "processing"
+    started_at = datetime.now(timezone.utc)
+    job["started_at"] = started_at.isoformat()
+
+    if job.get("cancelled"):
+        job["status"] = "cancelled"
+        _cleanup_files(tmp_in_path)
+        _save_jobs()
+        return
+    
+    
+    inference_runs = 0
+    total_detections = 0
+
+    try:
+        clean_output_path = travel_detection(tmp_in_path, out_path, job_id, filename, job, logger, started_at, False, True)
+        job["output_path"] = out_path
+        job["status"] = "done"
+        if clean_output_path:
+            _cleanup_files(tmp_in_path, out_path)
+        else:
+            _cleanup_files(tmp_in_path)
+        _write_log_entry(job_id, job, settings_dict)
+        _save_jobs()
+        
+
+    except Exception as exc:
+        completed_at = datetime.now(timezone.utc)
+        duration = (completed_at - started_at).total_seconds()
+        logger.exception("Job %s — unexpected error after %.1fs", job_id, duration)
+        job["status"] = "error"
+        job["error"] = str(exc)
+        job["processing_duration_seconds"] = round(duration, 2)
+        _cleanup_files(tmp_in_path, out_path)
+        _write_log_entry(job_id, job, settings_dict)
+        _save_jobs()
+
 @router.get("/model-status")
 async def model_status():
     try:
@@ -361,7 +401,7 @@ async def upload_video(request: Request, file=File(...), settings: str = Form("{
     loop = asyncio.get_running_loop()
     loop.run_in_executor(
         _executor,
-        _process_video,
+        _process_video_travel,
         job_id,
         tmp_in_path,
         out_path,
