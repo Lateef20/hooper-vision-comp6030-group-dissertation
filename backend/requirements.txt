@@ -7,6 +7,7 @@ python-dotenv>=1.0.1
 websockets>=12.0
 pydantic-settings>=2.2.0
 tensorflow>=2.19.0
+boto3>=1.34.0
 
 # Testing dependencies
 pytest>=8.0.0

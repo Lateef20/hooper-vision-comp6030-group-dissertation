@@ -12,6 +12,9 @@ dist/
 # YOLO training output
 runs/
 
+# Processed replay videos (generated at runtime, not committed)
+replays/
+
 # Scratch / experimental code
 vision_code/
 
