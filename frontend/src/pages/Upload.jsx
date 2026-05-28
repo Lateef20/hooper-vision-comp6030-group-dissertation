@@ -195,6 +195,7 @@ export default function Upload() {
           <video
             src={streamUrl}
             controls
+            playsInline
             style={{
               width: '100%',
               maxHeight: '480px',

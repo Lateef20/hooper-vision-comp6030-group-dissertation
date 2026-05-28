@@ -237,9 +237,33 @@
     object-fit: contain;
   }
   
-  /* Responsive */
+  /* Touch devices — delete button always visible (no hover state) */
+  @media (hover: none) {
+    .replay-session-delete {
+      opacity: 1;
+    }
+  }
+
+  /* Mobile */
   @media (max-width: 700px) {
     .replay-layout {
       grid-template-columns: 1fr;
+      min-height: unset;
+    }
+
+    .replay-sidebar {
+      max-height: 260px;
+    }
+
+    .replay-session-list {
+      overflow-y: auto;
+    }
+
+    .replay-session-item {
+      padding: 0.75rem;
+    }
+
+    .replay-video {
+      max-height: 260px;
     }
   }

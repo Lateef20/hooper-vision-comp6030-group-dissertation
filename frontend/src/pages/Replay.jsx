@@ -1,28 +1,49 @@
 import { useEffect, useRef, useState } from 'react'
+import client from '../api/client'
 import './Replay.css'
 
-function getSessions() {
+function loadOverrides() {
   try {
-    return JSON.parse(localStorage.getItem('hv_sessions') || '[]')
+    return JSON.parse(localStorage.getItem('hv_overrides') || '{}')
   } catch {
-    return []
+    return {}
   }
 }
 
-function saveSessions(sessions) {
-  localStorage.setItem('hv_sessions', JSON.stringify(sessions))
+function saveOverrides(overrides) {
+  localStorage.setItem('hv_overrides', JSON.stringify(overrides))
 }
 
 export default function Replay() {
   const [sessions, setSessions] = useState([])
+  const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState(null)
   const [videoError, setVideoError] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [editValue, setEditValue] = useState('')
   const videoRef = useRef(null)
 
+  const fetchSessions = async () => {
+    setLoading(true)
+    try {
+      const { data } = await client.get('/video/sessions')
+      const overrides = loadOverrides()
+      const merged = data
+        .filter(s => !overrides[s.jobId]?.deleted)
+        .map(s => ({
+          ...s,
+          filename: overrides[s.jobId]?.filename ?? s.filename,
+        }))
+      setSessions(merged)
+    } catch {
+      setSessions([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
   useEffect(() => {
-    setSessions(getSessions())
+    fetchSessions()
   }, [])
 
   const handleSelect = (session) => {
@@ -33,8 +54,10 @@ export default function Replay() {
 
   const handleDelete = (jobId, e) => {
     e.stopPropagation()
+    const overrides = loadOverrides()
+    overrides[jobId] = { ...overrides[jobId], deleted: true }
+    saveOverrides(overrides)
     const updated = sessions.filter(s => s.jobId !== jobId)
-    saveSessions(updated)
     setSessions(updated)
     if (selected?.jobId === jobId) setSelected(null)
   }
@@ -47,14 +70,11 @@ export default function Replay() {
 
   const handleRenameCommit = (jobId) => {
     const trimmed = editValue.trim()
-    if (!trimmed) {
-      setEditingId(null)
-      return
-    }
-    const updated = sessions.map(s =>
-      s.jobId === jobId ? { ...s, filename: trimmed } : s
-    )
-    saveSessions(updated)
+    if (!trimmed) { setEditingId(null); return }
+    const overrides = loadOverrides()
+    overrides[jobId] = { ...overrides[jobId], filename: trimmed }
+    saveOverrides(overrides)
+    const updated = sessions.map(s => s.jobId === jobId ? { ...s, filename: trimmed } : s)
     setSessions(updated)
     if (selected?.jobId === jobId) setSelected(prev => ({ ...prev, filename: trimmed }))
     setEditingId(null)
@@ -65,6 +85,7 @@ export default function Replay() {
   const handleVideoError = () => setVideoError(true)
 
   const formatDate = (iso) => {
+    if (!iso) return ''
     const d = new Date(iso)
     return d.toLocaleDateString('en-GB', {
       day: '2-digit', month: 'short', year: 'numeric',
@@ -90,7 +111,11 @@ export default function Replay() {
             </span>
           </div>
 
-          {sessions.length === 0 ? (
+          {loading ? (
+            <div className="replay-empty">
+              <p>Loading sessions…</p>
+            </div>
+          ) : sessions.length === 0 ? (
             <div className="replay-empty">
               <span className="replay-empty-icon">📂</span>
               <p>No sessions yet.</p>
@@ -173,8 +198,9 @@ export default function Replay() {
                 key={selected.jobId}
                 className="replay-video"
                 controls
+                playsInline
                 onError={handleVideoError}
-                src={`${import.meta.env.VITE_API_URL || 'http://localhost:8000'}/video/stream/${selected.jobId}`}
+                src={`${client.defaults.baseURL}/video/stream/${selected.jobId}`}
               />
             </div>
           )}

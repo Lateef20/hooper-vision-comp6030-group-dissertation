@@ -22,7 +22,7 @@ export default function Dashboard() {
         ))}
       </div>
 
-      <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '1rem' }}>
+      <div className="two-col-grid">
         <div className="card">
           <h2>Shot Chart</h2>
           <div

@@ -72,3 +72,26 @@
 .navbar-brand {
   text-decoration: none;
 }
+
+@media (max-width: 600px) {
+  .navbar {
+    padding: 0 0.75rem;
+    height: 56px;
+  }
+
+  .navbar-logo-img {
+    height: 38px;
+  }
+
+  .navbar-links {
+    gap: 0.1rem;
+  }
+
+  .nav-label {
+    display: none;
+  }
+
+  .nav-link {
+    padding: 0.5rem 0.6rem;
+  }
+}

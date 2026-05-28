@@ -7,6 +7,7 @@ import os
 import tempfile
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timezone
 from pathlib import Path
 
 import cv2
@@ -153,6 +154,22 @@ async def model_status():
         return {"status": "not loaded", "error": str(exc)}
 
 
+@router.get("/sessions")
+async def list_sessions():
+    """Return all completed jobs, newest first, for the Replay page."""
+    done = [
+        {
+            "jobId": job_id,
+            "filename": job["filename"],
+            "timestamp": job.get("timestamp", ""),
+        }
+        for job_id, job in _jobs.items()
+        if job["status"] == "done"
+    ]
+    done.sort(key=lambda s: s["timestamp"], reverse=True)
+    return done
+
+
 @router.post("/upload")
 async def upload_video(file=File(...), settings: str = Form("{}")):
     _validate_upload(file)
@@ -178,6 +195,7 @@ async def upload_video(file=File(...), settings: str = Form("{}")):
         "total": 0,
         "output_path": None,
         "filename": file.filename or "video",
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "error": None,
     }
 

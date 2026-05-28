@@ -36,7 +36,7 @@ export default function LiveView() {
       {/* Settings panel — always visible so user can configure before starting */}
       <VideoSettings settings={settings} onChange={setSettings} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+      <div className="equal-col-grid">
         <div className="card">
           <h2>Real-time Detection</h2>
           <p>

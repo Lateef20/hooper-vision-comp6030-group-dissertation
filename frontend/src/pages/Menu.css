@@ -89,9 +89,28 @@
   @media (max-width: 700px) {
     .menu-grid {
       grid-template-columns: 1fr;
+      padding: 1rem 1rem 2rem;
+    }
+
+    .menu-hero {
+      padding: 1rem 1rem 1.5rem;
+    }
+
+    .menu-hero-row {
+      grid-template-columns: 1fr;
+      justify-items: center;
+    }
+
+    .menu-detection-left,
+    .menu-detection-right {
+      display: none;
+    }
+
+    .menu-logo {
+      max-width: 280px;
     }
   }
-  
+
   @media (min-width: 701px) and (max-width: 960px) {
     .menu-grid {
       grid-template-columns: repeat(2, 1fr);
