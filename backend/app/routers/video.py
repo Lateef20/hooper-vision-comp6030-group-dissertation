@@ -73,6 +73,12 @@ def _is_expired(job: dict) -> bool:
     except ValueError:
         return False
 
+def _cleanup_files(*paths: str) -> None:
+    for p in paths:
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
 
 def _evict_job(job_id: str) -> None:
     """Remove a job and delete its associated video from R2 or local disk."""
@@ -107,15 +113,6 @@ def _validate_upload(file) -> None:
             status_code=415,
             detail=f"Unsupported file type '{suffix}'. Allowed: {', '.join(_ALLOWED_SUFFIXES)}",
         )
-
-
-def _cleanup_files(*paths: str) -> None:
-    for p in paths:
-        try:
-            os.unlink(p)
-        except OSError:
-            pass
-
 
 def _write_log_entry(job_id: str, job: dict, settings: dict) -> None:
     """Append a structured debug entry to the processing log (JSONL format)."""
