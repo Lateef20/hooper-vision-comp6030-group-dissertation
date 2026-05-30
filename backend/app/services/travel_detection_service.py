@@ -6,8 +6,8 @@ from datetime import datetime
 import tensorflow as tf
 import numpy as np
 import os
-
-print(os.getcwd())
+from datetime import datetime, timedelta, timezone
+from app.services import storage
 
 identify_players_model = YOLO("app/services/Travel-Detection-Resources/Hydra-Model/best_repacked.pt")
 identify_players_model.info()
@@ -44,7 +44,7 @@ def ball_in_bounds(box_coordinates, ball_position):
 
 
 
-def travel_detection(video_path, output_path, job_id, filename, job_info_dict, logger, live=False, showAnnotations=True):
+def travel_detection(video_path, output_path, job_id, filename, job_info_dict, logger, started_at, live=False, showAnnotations=True):
     videoCap = cv2.VideoCapture(video_path)
     if not videoCap.isOpened():
         raise RuntimeError("Could not open the uploaded video file.")
@@ -52,6 +52,14 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
     width = int(videoCap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(videoCap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     total_frames = int(videoCap.get(cv2.CAP_PROP_FRAME_COUNT))
+    cancelled = False
+
+    total_detections = 0
+    inference_runs = 0
+
+    job_info_dict["total"] = total_frames
+    job_info_dict["video_fps"] = round(fps, 2)
+    job_info_dict["resolution"] = f"{width}x{height}"
 
     job_info_dict["total"] = total_frames
     logger.info(
@@ -62,6 +70,8 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
     if not output_video_writer.isOpened():
         output_video_writer.release()
         raise RuntimeError("Failed to initialise video writer.")
+    
+
     nextFrame, frame = videoCap.read()
     player_in_possession_id_last_frame = None
     player_in_possession_actions = []
@@ -72,8 +82,13 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
     frames_since_last_sample = 0
     travel_persistence = 0
     frame_index = 0
+    cleanup_out_path = False
     try:
         while nextFrame:
+            if job_info_dict.get("cancelled"):
+                cancelled = True
+                break
+            inference_runs += 1
             player_ball_model_results = identify_players_model.track(frame, save=False, persist=True, conf=0.7)
             if player_ball_model_results:
                 prediction = player_ball_model_results[0]
@@ -82,6 +97,7 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
                 main_ball_confidence = None
                 travel_label = False
                 for box in prediction.boxes:
+                    total_detections += 1
                     class_id = int(box.cls)
                     if class_dict[class_id] == "ball":
                         ball_position = box.xywh[0, :2]
@@ -195,7 +211,44 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
             job_id, frame_index, exc,
         )
         logger.warning(exc)
+        raise RuntimeError(f"Inference failed on frame {frame_index}")
     finally:    
         videoCap.release()
         output_video_writer.release()
-    logger.info("Job %s — finished %d frames for '%s'", job_id, frame_index, filename)  
+    completed_at = datetime.now(timezone.utc)
+    duration = (completed_at - started_at).total_seconds()
+    if cancelled:
+        logger.info("Job %s — cancelled after %d frames (%.1fs)", job_id, frame_index, duration)
+        job_info_dict["status"] = "cancelled"
+        return
+    
+    throughput = frame_index / duration if duration > 0 else 0
+    logger.info(
+        "Job %s — finished %d frames for '%s' in %.1fs (%.1f fps throughput)",
+        job_id, frame_index, filename, duration, throughput,
+    )
+
+    expires_at = (
+        datetime.now(timezone.utc) + timedelta(days=storage.VIDEO_TTL_DAYS)
+    ).isoformat()
+
+    # Try R2 first; fall back to local disk if R2 is not configured or upload fails
+    r2_url = storage.upload(output_path, f"{job_id}.mp4")
+    if r2_url:
+        logger.info("Job %s — uploaded to R2: %s", job_id, r2_url)
+        job_info_dict["output_url"] = r2_url
+        job_info_dict["output_path"] = None
+        job_info_dict["storage"] = "r2"
+        cleanup_out_path  # local copy no longer needed
+    else:
+        logger.info("Job %s — R2 not available, keeping on local disk", job_id)
+        job_info_dict["output_url"] = None
+        job_info_dict["output_path"] = output_path
+        job_info_dict["storage"] = "local"
+
+    job_info_dict["expires_at"] = expires_at
+    job_info_dict["filename"] = filename
+    job_info_dict["processing_duration_seconds"] = round(duration, 2)
+    job_info_dict["throughput_fps"] = round(throughput, 1)
+    job_info_dict["avg_detections"] = round(total_detections / inference_runs, 1) if inference_runs > 0 else 0
+    job_info_dict["status"] = "done"

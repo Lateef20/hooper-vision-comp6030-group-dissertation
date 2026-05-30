@@ -56,6 +56,12 @@ _STREAM_CHUNK_BYTES   = 65536    # chunk size for HTTP Range streaming
 _PLAYER_CROP_PREFIX   = "/video/player-crop"  # URL prefix for seed-frame crop images
 _DEFAULT_VIDEO_FPS    = 25.0     # fallback when OpenCV can't read FPS from container
 
+def _cleanup_files(*paths: str) -> None:
+    for p in paths:
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
 
 def _evict_job(job_id: str) -> None:
     """Remove a job and delete its associated video from R2 or local disk."""
@@ -87,6 +93,7 @@ _jobs: dict[str, dict] = load_jobs(_JOBS_FILE)
 _team_state: dict[str, dict] = {}
 _executor = ThreadPoolExecutor(max_workers=2)
 _cleanup_expired()
+
 
 
 def _write_log_entry(job_id: str, job: dict, settings: dict) -> None:
