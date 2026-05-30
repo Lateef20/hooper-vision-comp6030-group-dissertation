@@ -35,6 +35,7 @@ from app.services.team_tracking import (
     run_team_mode_phase_1,
     run_team_mode_phase_2,
 )
+from app.services.travel_detection_service import travel_detection
 
 logger = logging.getLogger(__name__)
 
@@ -46,6 +47,7 @@ _TEAM_SEED_DIR = REPLAYS_DIR / "team_seeds"
 
 _INFER_EVERY_N = 3       # run YOLO every Nth frame; reuse detections for the rest
 _INFER_WIDTH   = 640     # downscale to this width before inference
+_LOG_FILE = REPLAYS_DIR / "processing_log.jsonl"
 
 _ALLOWED_GAME_TYPES: set[GameType] = {"1v1", "2v2", "3v3", "4v4", "5v5"}
 
@@ -87,6 +89,31 @@ _executor = ThreadPoolExecutor(max_workers=2)
 _cleanup_expired()
 
 
+def _write_log_entry(job_id: str, job: dict, settings: dict) -> None:
+    """Append a structured debug entry to the processing log (JSONL format)."""
+    entry = {
+        "timestamp": datetime.now(timezone.utc).isoformat(),
+        "job_id": job_id,
+        "filename": job.get("filename"),
+        "status": job.get("status"),
+        "duration_seconds": job.get("processing_duration_seconds"),
+        "total_frames": job.get("total"),
+        "video_fps": job.get("video_fps"),
+        "resolution": job.get("resolution"),
+        "throughput_fps": job.get("throughput_fps"),
+        "avg_detections_per_frame": job.get("avg_detections"),
+        "storage": job.get("storage"),
+        "settings": settings,
+        "error": job.get("error"),
+    }
+    ensure_replays_dir()
+    try:
+        with open(_LOG_FILE, "a") as f:
+            f.write(json.dumps(entry) + "\n")
+    except OSError:
+        logger.warning("Failed to write processing log entry for job %s", job_id)
+
+
 def _scale_detections(detections: list, scale_x: float, scale_y: float) -> list:
     return [
         {**det, "bbox": [
@@ -109,6 +136,10 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str,
         return
 
     job["status"] = "processing"
+    started_at = datetime.now(timezone.utc)
+    job["started_at"] = started_at.isoformat()
+    inference_runs = 0
+    total_detections = 0
 
     try:
         cap = cv2.VideoCapture(tmp_in_path)
@@ -121,6 +152,8 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str,
         total_frames: int = int(cap.get(cv2.CAP_PROP_FRAME_COUNT))
 
         job["total"] = total_frames
+        job["video_fps"] = round(fps, 2)
+        job["resolution"] = f"{width}x{height}"
         logger.info(
             "Job %s — processing '%s': %dx%d @ %.2f fps, ~%d frames",
             job_id, filename, width, height, fps, total_frames,
@@ -160,6 +193,8 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str,
                         raw = run_inference(infer_frame)
                         last_detections = (_scale_detections(raw, scale_x, scale_y)
                                            if do_resize else raw)
+                        inference_runs += 1
+                        total_detections += len(raw)
                     except Exception as exc:
                         logger.warning(
                             "Job %s — inference failed on frame %d: %s",
@@ -176,25 +211,40 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str,
             cap.release()
             writer.release()
 
+        completed_at = datetime.now(timezone.utc)
+        duration = (completed_at - started_at).total_seconds()
+
         if cancelled:
-            logger.info("Job %s — cancelled after %d frames", job_id, frame_index)
+            logger.info("Job %s — cancelled after %d frames (%.1fs)", job_id, frame_index, duration)
             job["status"] = "cancelled"
             cleanup_files(tmp_in_path, out_path)
             save_jobs(_jobs, _JOBS_FILE)
             return
 
-        logger.info("Job %s — finished %d frames for '%s'", job_id, frame_index, filename)
+        throughput = frame_index / duration if duration > 0 else 0
+        logger.info(
+            "Job %s — finished %d frames for '%s' in %.1fs (%.1f fps throughput)",
+            job_id, frame_index, filename, duration, throughput,
+        )
         faststart_video(out_path)
 
+        job["processing_duration_seconds"] = round(duration, 2)
+        job["throughput_fps"] = round(throughput, 1)
+        job["avg_detections"] = round(total_detections / inference_runs, 1) if inference_runs > 0 else 0
         _finalise_job_storage(job, job_id, out_path, filename)
         cleanup_files(tmp_in_path)
+        _write_log_entry(job_id, job, settings_dict)
         save_jobs(_jobs, _JOBS_FILE)
 
     except Exception as exc:
-        logger.exception("Job %s — unexpected error", job_id)
+        completed_at = datetime.now(timezone.utc)
+        duration = (completed_at - started_at).total_seconds()
+        logger.exception("Job %s — unexpected error after %.1fs", job_id, duration)
         job["status"] = "error"
         job["error"]  = str(exc)
+        job["processing_duration_seconds"] = round(duration, 2)
         cleanup_files(tmp_in_path, out_path)
+        _write_log_entry(job_id, job, settings_dict)
         save_jobs(_jobs, _JOBS_FILE)
 
 
@@ -447,6 +497,40 @@ def _process_team_mode_phase_2(job_id: str, seed_choices: dict[int, TeamLabel | 
         save_jobs(_jobs, _JOBS_FILE)
 
 
+def _process_video_travel(job_id: str, tmp_in_path: str, out_path: str, filename: str, settings_dict: dict) -> None:
+    job = _jobs[job_id]
+    job["status"] = "processing"
+    started_at = datetime.now(timezone.utc)
+    job["started_at"] = started_at.isoformat()
+
+    if job.get("cancelled"):
+        job["status"] = "cancelled"
+        cleanup_files(tmp_in_path)
+        save_jobs(_jobs, _JOBS_FILE)
+        return
+
+    try:
+        clean_output_path = travel_detection(tmp_in_path, out_path, job_id, filename, job, logger, started_at, False, True)
+        job["output_path"] = out_path
+        job["status"] = "done"
+        if clean_output_path:
+            cleanup_files(tmp_in_path, out_path)
+        else:
+            cleanup_files(tmp_in_path)
+        _write_log_entry(job_id, job, settings_dict)
+        save_jobs(_jobs, _JOBS_FILE)
+
+    except Exception as exc:
+        completed_at = datetime.now(timezone.utc)
+        duration = (completed_at - started_at).total_seconds()
+        logger.exception("Job %s — unexpected error after %.1fs", job_id, duration)
+        job["status"] = "error"
+        job["error"] = str(exc)
+        job["processing_duration_seconds"] = round(duration, 2)
+        cleanup_files(tmp_in_path, out_path)
+        _write_log_entry(job_id, job, settings_dict)
+        save_jobs(_jobs, _JOBS_FILE)
+
 @router.get("/model-status")
 async def model_status() -> dict[str, str]:
     try:
@@ -496,6 +580,12 @@ async def upload_video(
         "game_type":           game_type if team_mode else None,
         "jersey_colour_mode":  bool(jersey_colour_mode) if team_mode else False,
         "phase":               None,
+        "started_at":          None,
+        "processing_duration_seconds": None,
+        "throughput_fps":      None,
+        "avg_detections":      None,
+        "video_fps":           None,
+        "resolution":          None,
     }
     logger.info(
         "Job %s queued for '%s' (team_mode=%s game_type=%s jersey_colour_mode=%s)",
@@ -535,6 +625,10 @@ async def get_progress(job_id: str):
         "expires_at": job.get("expires_at"),
         "team_mode":  bool(job.get("team_mode")),
         "phase":      job.get("phase"),
+        "processing_duration_seconds": job.get("processing_duration_seconds"),
+        "throughput_fps": job.get("throughput_fps"),
+        "avg_detections": job.get("avg_detections"),
+        "video_fps": job.get("video_fps"),
     }
     if job["status"] == "awaiting_seeds":
         response["seed_players_count"] = len(job.get("seed_players", []) or [])

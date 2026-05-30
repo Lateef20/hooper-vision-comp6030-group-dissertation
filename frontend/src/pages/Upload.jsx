@@ -19,9 +19,11 @@ export default function Upload() {
   const [teamMode, setTeamMode] = useState(false)
   const [gameType, setGameType] = useState('3v3')
   const [jerseyColourMode, setJerseyColourMode] = useState(false)
+  const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const inputRef = useRef(null)
   const pollRef = useRef(null)
   const videoRef = useRef(null)
+  const processingStartRef = useRef(null)
 
   // ── Polling ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -60,6 +62,16 @@ export default function Upload() {
     return () => clearInterval(pollRef.current)
   }, [jobId, file?.name])
 
+  // ── Elapsed timer (live counter during processing) ────────────────────────
+  useEffect(() => {
+    if (progress.status !== 'processing') return
+    if (!processingStartRef.current) processingStartRef.current = Date.now()
+    const timer = setInterval(() => {
+      setElapsedSeconds(Math.round((Date.now() - processingStartRef.current) / 1000))
+    }, 1000)
+    return () => clearInterval(timer)
+  }, [progress.status])
+
   // ── Handlers ─────────────────────────────────────────────────────────────
   const handleDrop = (e) => {
     e.preventDefault()
@@ -81,6 +93,8 @@ export default function Upload() {
     setDownloadUrl(null)
     setStreamUrl(null)
     setError(null)
+    setElapsedSeconds(0)
+    processingStartRef.current = null
   }
 
   const handleCancel = async () => {
@@ -140,7 +154,7 @@ export default function Upload() {
                                   : 'Scanning players for team setup…'
       case 'awaiting_seeds':  return 'Player tracking ready — assign teams below'
       case 'processing':      return pct !== null
-                                  ? `Processing… ${progress.frame} / ${progress.total} frames (${pct}%)`
+                                  ? `Processing… ${progress.frame} / ${progress.total} frames (${pct}%)${elapsedSeconds > 0 ? ` · ${elapsedSeconds}s elapsed` : ''}`
                                   : 'Processing…'
       case 'done':            return 'Done!'
       case 'error':           return 'Error'
@@ -303,7 +317,24 @@ export default function Upload() {
       {/* Success — video player + download */}
       {streamUrl && (
         <div>
-          <p style={{ color: '#4ade80', marginBottom: '0.75rem' }}>Processing complete!</p>
+          <p style={{ color: '#4ade80', marginBottom: '0.5rem' }}>Processing complete!</p>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.75rem' }}>
+            {progress.processing_duration_seconds != null && (
+              <span style={{ fontSize: '0.78rem', padding: '0.2rem 0.6rem', background: 'rgba(79,142,247,0.15)', color: '#4f8ef7', borderRadius: '999px', border: '1px solid rgba(79,142,247,0.3)' }}>
+                {progress.processing_duration_seconds}s
+              </span>
+            )}
+            {progress.total > 0 && (
+              <span style={{ fontSize: '0.78rem', padding: '0.2rem 0.6rem', background: 'rgba(168,85,247,0.15)', color: '#a855f7', borderRadius: '999px', border: '1px solid rgba(168,85,247,0.3)' }}>
+                {progress.total} frames
+              </span>
+            )}
+            {progress.throughput_fps != null && (
+              <span style={{ fontSize: '0.78rem', padding: '0.2rem 0.6rem', background: 'rgba(74,222,128,0.15)', color: '#4ade80', borderRadius: '999px', border: '1px solid rgba(74,222,128,0.3)' }}>
+                {progress.throughput_fps} fps
+              </span>
+            )}
+          </div>
           {progress.team_mode && progress.auto_assign_confidence != null && !progress.auto_assign_fallback && (
             <div style={{
               background: 'rgba(74, 222, 128, 0.1)',
