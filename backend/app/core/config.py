@@ -16,11 +16,11 @@ class Settings(BaseSettings):
     # How long processed videos are kept before automatic deletion
     video_ttl_days: int = 7
 
+    model_filename: str = "5class_model.pt"
 
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
-        env_list_delimiter=",",  # allows CORS_ORIGINS=url1,url2 instead of JSON
     )
 
 

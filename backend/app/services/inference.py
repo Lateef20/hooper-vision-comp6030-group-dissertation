@@ -8,9 +8,21 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
+from app.core.config import settings
+
 logger = logging.getLogger(__name__)
 
-MODEL_PATH: Path = Path(__file__).resolve().parents[2] / "models" / "5class_model.pt"
+_MODELS_DIR: Path = Path(__file__).resolve().parents[2] / "models"
+
+
+def _resolve_model_path() -> Path:
+    """Honour `settings.model_filename`. Absolute paths pass through;
+    bare filenames are looked up in `backend/models/`."""
+    p = Path(settings.model_filename)
+    return p if p.is_absolute() else _MODELS_DIR / p
+
+
+MODEL_PATH: Path = _resolve_model_path()
 
 _model: YOLO | None = None
 
@@ -41,8 +53,13 @@ def load_model() -> None:
             f"YOLOv8 weights not found at expected path: {MODEL_PATH}"
         )
 
+    import torch as _torch
+    _device = "cuda" if _torch.cuda.is_available() else "cpu"
     size_mb = MODEL_PATH.stat().st_size / 1024 / 1024
-    logger.info("Loading model: %s (%.1f MB) …", MODEL_PATH.name, size_mb)
+    logger.info(
+        "Loading model: %s (%.1f MB) on device=%s (CUDA available: %s) …",
+        MODEL_PATH.name, size_mb, _device, _torch.cuda.is_available(),
+    )
     _model = YOLO(str(MODEL_PATH))
     class_names = list(_model.names.values()) if hasattr(_model, "names") else []
     logger.info(
@@ -102,13 +119,13 @@ def run_inference(frame: np.ndarray) -> list[Detection]:
 def draw_annotations(
     frame: np.ndarray,
     detections: list[Detection],
-    settings: dict | None = None,
+    draw_settings: dict | None = None,
 ) -> np.ndarray:
-    if settings is None:
-        settings = {}
+    if draw_settings is None:
+        draw_settings = {}
 
-    draw_boxes  = settings.get("boundingBoxes", True)
-    draw_labels = settings.get("labels", True)
+    draw_boxes  = draw_settings.get("boundingBoxes", True)
+    draw_labels = draw_settings.get("labels", True)
     # skeleton / playerId / ballTrail require pose estimation and tracking — not yet implemented
 
     annotated = frame.copy()

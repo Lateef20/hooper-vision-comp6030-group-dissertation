@@ -18,6 +18,8 @@ from fastapi import APIRouter, WebSocket, WebSocketDisconnect
 
 router = APIRouter()
 
+logger = logging.getLogger(__name__)
+
 _loop: asyncio.AbstractEventLoop | None = None
 _clients: set[asyncio.Queue] = set()
 
@@ -37,8 +39,8 @@ def _broadcast(msg: str) -> None:
     for q in list(_clients):
         try:
             _loop.call_soon_threadsafe(q.put_nowait, msg)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("Log broadcast failed for client: %s", exc)
 
 
 # ── Python logging handler ────────────────────────────────────────────────────
@@ -109,7 +111,9 @@ async def log_ws(ws: WebSocket) -> None:
         while True:
             msg = await q.get()
             await ws.send_text(msg)
-    except (WebSocketDisconnect, Exception):
+    except WebSocketDisconnect:
         pass
+    except Exception as exc:
+        logger.warning("Log WebSocket error: %s", exc)
     finally:
         _clients.discard(q)

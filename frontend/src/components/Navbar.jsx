@@ -6,7 +6,6 @@ const links = [
   { to: '/upload',    label: 'Upload',        icon: '📤' },
   { to: '/shot',      label: 'Shot Feedback', icon: '🏀' },
   { to: '/replay',    label: 'Replay',        icon: '▶️' },
-  { to: '/dashboard', label: 'Dashboard',     icon: '📊' },
   { to: '/logs',      label: 'Logs',          icon: '🖥️' },
 ]
 

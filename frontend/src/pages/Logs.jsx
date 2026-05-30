@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import client from '../api/client'
 import './Logs.css'
 
-const WS_URL      = 'ws://localhost:8000/logs/ws'
+const WS_URL = client.defaults.baseURL.replace(/^http/, 'ws') + '/logs/ws'
 const MAX_LINES   = 500
 
 const LEVEL_CLS = {
@@ -132,7 +133,7 @@ export default function Logs() {
           </span>
         ) : (
           visible.map((line, i) => (
-            <div key={i} className={`log-line ${levelClass(line)}`}>
+            <div key={`${i}-${line}`} className={`log-line ${levelClass(line)}`}>
               {line}
             </div>
           ))

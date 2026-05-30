@@ -1,8 +1,12 @@
 import { useEffect, useRef, useState } from 'react'
-import client from '../api/client'
+import client, { waitForServer } from '../api/client'
 import VideoSettings, { defaultVideoSettings } from '../components/VideoSettings'
+import TeamScorePanel from '../components/TeamScorePanel'
+import TeamSetup from './TeamSetup'
+import './Upload.css'
 
 const POLL_INTERVAL_MS = 1000
+const GAME_TYPES = ['1v1', '2v2', '3v3', '4v4', '5v5']
 
 export default function Upload() {
   const [file, setFile] = useState(null)
@@ -12,8 +16,12 @@ export default function Upload() {
   const [streamUrl, setStreamUrl] = useState(null)
   const [error, setError] = useState(null)
   const [settings, setSettings] = useState(defaultVideoSettings)
+  const [teamMode, setTeamMode] = useState(false)
+  const [gameType, setGameType] = useState('3v3')
+  const [jerseyColourMode, setJerseyColourMode] = useState(false)
   const inputRef = useRef(null)
   const pollRef = useRef(null)
+  const videoRef = useRef(null)
 
   // ── Polling ──────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -28,7 +36,6 @@ export default function Upload() {
           clearInterval(pollRef.current)
           setStreamUrl(`${client.defaults.baseURL}/video/stream/${jobId}`)
           setDownloadUrl(`${client.defaults.baseURL}/video/result/${jobId}`)
-          // Save session to localStorage for Replay page
           try {
             const sessions = JSON.parse(localStorage.getItem('hv_sessions') || '[]')
             sessions.unshift({
@@ -36,6 +43,7 @@ export default function Upload() {
               filename: file?.name || 'video',
               timestamp: new Date().toISOString(),
               expiresAt: data.expires_at || null,
+              teamMode: !!data.team_mode,
             })
             localStorage.setItem('hv_sessions', JSON.stringify(sessions.slice(0, 20)))
           } catch { /* silently ignore storage errors */ }
@@ -43,14 +51,14 @@ export default function Upload() {
           clearInterval(pollRef.current)
           setError(data.error || 'Processing failed on the server.')
         }
-      } catch (err) {
+      } catch {
         clearInterval(pollRef.current)
         setError('Lost contact with the server while polling for progress.')
       }
     }, POLL_INTERVAL_MS)
 
     return () => clearInterval(pollRef.current)
-  }, [jobId])
+  }, [jobId, file?.name])
 
   // ── Handlers ─────────────────────────────────────────────────────────────
   const handleDrop = (e) => {
@@ -89,12 +97,18 @@ export default function Upload() {
     if (!file) return
     setError(null)
     setDownloadUrl(null)
+    setProgress({ status: 'waiting_for_server', frame: 0, total: 0 })
+    await waitForServer()
     setProgress({ status: 'uploading', frame: 0, total: 0 })
 
     const form = new FormData()
     form.append('file', file)
-    // Pass settings to backend so it knows what to render
     form.append('settings', JSON.stringify(settings))
+    form.append('team_mode', teamMode ? 'true' : 'false')
+    if (teamMode) {
+      form.append('game_type', gameType)
+      form.append('jersey_colour_mode', jerseyColourMode ? 'true' : 'false')
+    }
 
     try {
       const { data } = await client.post('/video/upload', form, {
@@ -108,9 +122,9 @@ export default function Upload() {
   }
 
   // ── Derived UI state ──────────────────────────────────────────────────────
-  const isRunning = progress.status === 'uploading' ||
-                    progress.status === 'queued' ||
-                    progress.status === 'processing'
+  const isRunning = ['waiting_for_server', 'uploading', 'queued', 'processing', 'scanning'].includes(progress.status)
+
+  const isAwaitingSeeds = progress.status === 'awaiting_seeds'
 
   const pct = progress.total > 0
     ? Math.round((progress.frame / progress.total) * 100)
@@ -118,16 +132,50 @@ export default function Upload() {
 
   const statusLabel = (() => {
     switch (progress.status) {
-      case 'uploading':   return 'Uploading…'
-      case 'queued':      return 'Queued — waiting to start…'
-      case 'processing':  return pct !== null
-                            ? `Processing… ${progress.frame} / ${progress.total} frames (${pct}%)`
-                            : 'Processing…'
-      case 'done':        return 'Done!'
-      case 'error':       return 'Error'
-      default:            return null
+      case 'waiting_for_server': return 'Server starting up — please wait…'
+      case 'uploading':       return 'Uploading…'
+      case 'queued':          return 'Queued — waiting to start…'
+      case 'scanning':        return pct !== null
+                                  ? `Scanning players… ${pct}%`
+                                  : 'Scanning players for team setup…'
+      case 'awaiting_seeds':  return 'Player tracking ready — assign teams below'
+      case 'processing':      return pct !== null
+                                  ? `Processing… ${progress.frame} / ${progress.total} frames (${pct}%)`
+                                  : 'Processing…'
+      case 'done':            return 'Done!'
+      case 'error':           return 'Error'
+      default:                return null
     }
   })()
+
+  // ── Awaiting seeds branch ─────────────────────────────────────────────────
+  if (isAwaitingSeeds && jobId) {
+    return (
+      <div className="page">
+        {progress.auto_assign_fallback && (
+          <div style={{
+            background: 'rgba(251, 191, 36, 0.12)',
+            border: '1px solid rgba(251, 191, 36, 0.4)',
+            borderRadius: 8,
+            padding: '0.6rem 0.9rem',
+            marginBottom: '0.75rem',
+            fontSize: '0.85rem',
+            color: '#fbbf24',
+          }}>
+            Jersey colours too similar to auto-detect — please assign teams manually below.
+          </div>
+        )}
+        <TeamSetup
+          jobId={jobId}
+          onSubmit={() => {
+            // Optimistic — backend kicks the worker, our poll picks it up
+            setProgress(p => ({ ...p, status: 'processing' }))
+          }}
+          onCancel={handleCancel}
+        />
+      </div>
+    )
+  }
 
   // ── Render ────────────────────────────────────────────────────────────────
   return (
@@ -166,13 +214,61 @@ export default function Upload() {
         />
       </div>
 
-      {/* Settings panel — only show before job starts */}
+      {/* Team-mode toggle + game type — only before run */}
       {!isRunning && progress.status !== 'done' && (
+        <div className="upload-team-toggle">
+          <label className="upload-toggle-row">
+            <input
+              type="checkbox"
+              checked={teamMode}
+              onChange={(e) => setTeamMode(e.target.checked)}
+            />
+            <span>Team mode (track teams + score)</span>
+          </label>
+          {teamMode && (
+            <div className="upload-game-type">
+              <span className="upload-game-type-label">Game type</span>
+              <div className="upload-game-type-pills" role="radiogroup" aria-label="Game type">
+                {GAME_TYPES.map(t => (
+                  <button
+                    key={t}
+                    type="button"
+                    role="radio"
+                    aria-checked={t === gameType}
+                    className={`upload-game-pill ${t === gameType ? 'upload-game-pill-active' : ''}`}
+                    onClick={() => setGameType(t)}
+                  >
+                    {t}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {teamMode && (
+            <label className="upload-toggle-row" style={{ marginTop: '0.5rem' }}>
+              <input
+                type="checkbox"
+                checked={jerseyColourMode}
+                onChange={(e) => setJerseyColourMode(e.target.checked)}
+              />
+              <span>
+                Auto-detect teams by jersey colour
+                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block' }}>
+                  Works best when teams wear clearly different colours
+                </span>
+              </span>
+            </label>
+          )}
+        </div>
+      )}
+
+      {/* Settings panel — only show before job starts */}
+      {!isRunning && progress.status !== 'done' && !teamMode && (
         <VideoSettings settings={settings} onChange={setSettings} />
       )}
 
       {/* Progress bar */}
-      {progress.status && progress.status !== 'done' && (
+      {progress.status && progress.status !== 'done' && !isAwaitingSeeds && (
         <div>
           <p style={{ marginBottom: '0.4rem', fontSize: '0.85rem', color: 'var(--text-muted)' }}>
             {statusLabel}
@@ -208,7 +304,21 @@ export default function Upload() {
       {streamUrl && (
         <div>
           <p style={{ color: '#4ade80', marginBottom: '0.75rem' }}>Processing complete!</p>
+          {progress.team_mode && progress.auto_assign_confidence != null && !progress.auto_assign_fallback && (
+            <div style={{
+              background: 'rgba(74, 222, 128, 0.1)',
+              border: '1px solid rgba(74, 222, 128, 0.35)',
+              borderRadius: 8,
+              padding: '0.5rem 0.9rem',
+              marginBottom: '0.75rem',
+              fontSize: '0.82rem',
+              color: '#4ade80',
+            }}>
+              Teams detected automatically by jersey colour (confidence: {progress.auto_assign_confidence.toFixed(2)})
+            </div>
+          )}
           <video
+            ref={videoRef}
             src={streamUrl}
             controls
             style={{
@@ -219,6 +329,20 @@ export default function Upload() {
               marginBottom: '0.75rem',
             }}
           />
+          {progress.team_mode && progress.team_final_score && (
+            <TeamScorePanel
+              score={progress.team_final_score}
+              stats={progress.team_stats}
+              shotLog={progress.team_shot_log ?? []}
+              autoAssigned={!!progress.auto_assign_confidence && !progress.auto_assign_fallback}
+              onSeek={(t) => {
+                if (videoRef.current) {
+                  videoRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' })
+                  videoRef.current.currentTime = t
+                }
+              }}
+            />
+          )}
           {downloadUrl && (
             <a
               href={downloadUrl}
@@ -270,6 +394,13 @@ export default function Upload() {
           detects players, tracks the ball, and extracts per-frame statistics. You can track
           real-time frame progress above while the server processes your clip.
         </p>
+        {teamMode && (
+          <p style={{ marginTop: '0.4rem' }}>
+            <strong>Team mode:</strong> after a quick scan, you&rsquo;ll see a frame from the video
+            with player bounding boxes. Tap each player to assign them to Team A or Team B,
+            then the full game is analysed with running scores.
+          </p>
+        )}
         <p style={{ marginTop: '0.6rem', fontSize: '0.82rem', color: 'var(--text-muted)' }}>
           Processed videos are stored temporarily and automatically deleted after 7 days.
           Download your annotated video before it expires.
@@ -278,3 +409,5 @@ export default function Upload() {
     </div>
   )
 }
+
+

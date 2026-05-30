@@ -1,0 +1,181 @@
+/* ─── Team Setup page (click-to-assign) ────────────────────────────── */
+
+.ts-root {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.ts-header h2 {
+  margin: 0 0 0.4rem 0;
+  font-size: 1.4rem;
+}
+
+.ts-sub {
+  margin: 0 0 0.8rem 0;
+  color: var(--text-muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
+.ts-counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ts-count {
+  font-size: 0.78rem;
+  padding: 0.3rem 0.7rem;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(15, 23, 42, 0.55);
+}
+.ts-count-A       { color: #f87171; border-color: rgba(239, 68, 68, 0.45); }
+.ts-count-B       { color: #60a5fa; border-color: rgba(96, 165, 250, 0.45); }
+.ts-count-skip    { color: #cbd5e1; }
+.ts-count-pending { color: var(--orange); border-color: rgba(249, 115, 22, 0.45); }
+
+/* ── Seed frame + overlays ──────────────────────────────────────────── */
+
+.ts-frame-wrap {
+  position: relative;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  /* Block native long-press menu on touch screens so it doesn't fight the bbox tap */
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+
+.ts-frame {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.ts-bbox {
+  position: absolute;
+  background: transparent;
+  border: 3px solid rgba(255, 255, 255, 0.85);
+  border-radius: 6px;
+  cursor: pointer;
+  padding: 0;
+  /* Each bbox is a button — ensure the tappable area is at least 44px */
+  min-width: 44px;
+  min-height: 44px;
+  transition: border-color 0.15s, background 0.15s, box-shadow 0.15s;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.5) inset;
+}
+
+.ts-bbox:hover { box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.7) inset, 0 0 12px rgba(255,255,255,0.4); }
+.ts-bbox:active { transform: scale(0.98); }
+
+.ts-bbox-pending { border-color: var(--orange); background: rgba(249, 115, 22, 0.08); }
+.ts-bbox-A       { border-color: #ef4444;       background: rgba(239, 68, 68, 0.16); }
+.ts-bbox-B       { border-color: #60a5fa;       background: rgba(96, 165, 250, 0.18); }
+.ts-bbox-skip    { border-color: rgba(148, 163, 184, 0.7); background: rgba(15, 23, 42, 0.45); }
+
+.ts-bbox-label {
+  display: inline-block;
+  background: rgba(0, 0, 0, 0.75);
+  color: #fff;
+  padding: 0.15rem 0.55rem;
+  margin-bottom: 0.25rem;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  white-space: nowrap;
+}
+
+/* ── Per-player explicit dropdown list (mobile-friendly) ────────────── */
+
+.ts-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 0.6rem;
+}
+
+.ts-list-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 0.5rem 0.65rem;
+}
+
+.ts-list-tag {
+  font-size: 0.78rem;
+  font-weight: 700;
+  color: var(--text-muted);
+  flex-shrink: 0;
+  min-width: 38px;
+}
+
+.ts-select {
+  flex: 1;
+  background: rgba(15, 23, 42, 0.55);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.45rem 0.55rem;
+  font-size: 0.85rem;
+  min-height: 38px;
+}
+
+.ts-select-A { border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
+.ts-select-B { border-color: rgba(96, 165, 250, 0.55); color: #93c5fd; }
+
+.ts-empty {
+  color: var(--text-muted);
+  font-style: italic;
+  padding: 0.8rem;
+  text-align: center;
+}
+
+/* ── Actions ────────────────────────────────────────────────────────── */
+
+.ts-actions {
+  display: flex;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+}
+
+.ts-error {
+  color: #fca5a5;
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  padding: 0.6rem 0.85rem;
+  border-radius: 8px;
+  margin: 0;
+}
+
+.ts-loading {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+/* ── Mobile ─────────────────────────────────────────────────────────── */
+
+@media (max-width: 600px) {
+  .ts-bbox {
+    border-width: 4px;       /* easier to spot at small sizes */
+    box-shadow: 0 0 0 2px rgba(0, 0, 0, 0.65) inset;
+  }
+  .ts-bbox-label {
+    font-size: 0.68rem;
+    padding: 0.12rem 0.45rem;
+  }
+  .ts-list { grid-template-columns: 1fr; }
+  .ts-actions .btn { width: 100%; }
+}

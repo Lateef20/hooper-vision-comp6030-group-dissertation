@@ -1,20 +1,50 @@
-# COMP6030 Group Project — Hooper Vision
+# HoopsAI
 
-Basketball analysis web app powered by YOLOv8 object detection.
+**COMP6030 Final Year Group Project — University of Kent**
+Team: Samuel Ametefe · Tobi · Lateef · Calvin
 
-## Tech Stack
+AI-powered basketball analysis. Upload a clip (or stream a webcam) and the
+backend detects every ball, player, basket, and shooting motion, fits a
+trajectory to each shot, runs full-frame pose estimation, and returns a
+frame-by-frame breakdown of release mechanics, timing, drift, ball spin, and
+more.
 
-| Layer | Technology |
-|-------|-----------|
-| Backend | Python, FastAPI, Uvicorn |
-| Computer Vision | YOLOv8 (Ultralytics), OpenCV |
-| Frontend | React (Vite) |
+App name in code / UI: **Hooper Vision**.
+
+---
+
+## What's in the app
+
+| Page         | Route        | What it does                                                                                           |
+|--------------|--------------|--------------------------------------------------------------------------------------------------------|
+| Menu         | `/`          | Landing page with links to each feature.                                                               |
+| Upload       | `/upload`    | Drop in a clip — backend runs YOLO + tracking, returns an annotated MP4. Cancel / progress / download. |
+| Shot Feedback| `/shot`      | Multi-shot biomechanics: arc, release angle, elbow, knee bend, follow-through, drift, ball spin, head stability, pocket consistency. Each metric is paired with an annotated frame you can click to scrub the video. |
+| Live View    | `/live`      | WebSocket camera stream (work-in-progress).                                                            |
+| Dashboard    | `/dashboard` | Stats overview (stub).                                                                                 |
+| Replay       | `/replay`    | Past sessions stored in `localStorage` — re-play any annotated clip the server still has.              |
+| Logs         | `/logs`      | Live server-log stream over WebSocket.                                                                 |
+
+Two feature branches are in flight on top of `main` and stay independent:
+* `feature/player-id-tracking` — jersey OCR + team classification
+* `feature/shot-feedback` — the shot biomechanics pipeline above
+
+---
+
+## Tech stack
+
+| Layer            | Stack                                                                  |
+|------------------|------------------------------------------------------------------------|
+| Backend          | FastAPI · Uvicorn · python-multipart · pydantic-settings               |
+| Computer vision  | Ultralytics YOLO · OpenCV · PyTorch · BoT-SORT / ByteTrack             |
+| Object storage   | Cloudflare R2 (optional — falls back to local disk)                    |
+| Frontend         | React 18 · Vite · React Router v6 · Axios · native MediaRecorder       |
 
 ---
 
 ## Running the app
 
-After completing the setup below, start both servers with a single command from the project root.
+After completing the setup below, start both servers in one go from the project root:
 
 **PowerShell (Windows):**
 ```powershell
@@ -26,41 +56,34 @@ After completing the setup below, start both servers with a single command from 
 bash start.sh
 ```
 
-- Backend → `http://localhost:8000`
-- Frontend → `http://localhost:5173`
+* Backend → `http://localhost:8000` (Swagger UI at `/docs`)
+* Frontend → `http://localhost:5173`
 
-Press `Ctrl+C` to stop both.
-
-> If PowerShell blocks the script, run this once: `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`
+`Ctrl+C` stops both. If PowerShell blocks the script:
+`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
 
 ---
 
 ## Setup
 
-### 1. SSH & clone
+### 1. Clone
 
-Set up SSH for the Kent GitLab if you haven't already:
+Set up an SSH key for Kent GitLab if you haven't already:
 
 ```bash
 ssh-keygen -t ed25519 -C "your-kent-email@kent.ac.uk"
-cat ~/.ssh/id_ed25519.pub   # paste this into GitLab → User Settings → SSH Keys
+cat ~/.ssh/id_ed25519.pub   # paste into GitLab → User Settings → SSH Keys
 ```
-
-Clone the repo:
 
 ```bash
 git clone git@git.cs.kent.ac.uk:lj327/comp6030-group-project.git
 cd comp6030-group-project
 ```
 
----
-
-### 2. Backend setup
-
-From the project root:
+### 2. Backend
 
 ```powershell
-# Windows (PowerShell)
+# Windows
 python -m venv .venv
 .venv\Scripts\Activate.ps1
 pip install -r backend\requirements.txt
@@ -73,87 +96,43 @@ source .venv/bin/activate
 pip install -r backend/requirements.txt
 ```
 
-The root URL (`http://localhost:8000`) has no page — this is normal for an API.  
-Use `http://localhost:8000/health` to verify the server is running, or `http://localhost:8000/docs` for the Swagger UI.
+The root URL `http://localhost:8000` is intentionally empty (it's an API). Use
+`/health` to confirm it's alive or `/docs` for the interactive Swagger UI.
 
----
+### 3. Environment
 
-### 2.1 .Env file 
+Copy `backend/.env.example` → `backend/.env` and fill in the values shared with
+the team. **All R2 keys are optional** — without them, processed videos are
+stored on the local disk (and deleted on the next eviction sweep). See the
+*Cloudflare R2* section below if you're configuring it from scratch.
 
-Copy backend/.env.example → backend/.env and fill in the values with secrets shared
+### 4. Frontend
 
-
-### 2.2 Backend tests
-
-Backend tests live in `backend/tests/` and use `pytest`.
-
-From `backend/` run:
-
-```powershell
-python -m pytest tests/ -q
-```
-
-On macOS/Linux:
-
-```bash
-python -m pytest tests/ -q
-```
-
-This runs the simple backend unit tests for model loading and inference parsing.
-
-#### Backend test coverage
-
-To generate a coverage report for the backend code, run:
-
-```powershell
-python -m pytest --cov=app --cov-report=term-missing tests/
-```
-
-Or for an HTML report:
-
-```powershell
-python -m pytest --cov=app --cov-report=html tests/
-```
-
-Then open `backend/htmlcov/index.html` in your browser.
-
----
-
-### 3. Frontend setup
-
-#### Install Node.js and npm
-
-You'll need Node.js which includes npm.
-
-**Windows:**  
-Download and run the installer from [nodejs.org](https://nodejs.org). Choose the **LTS** version.  
-Verify the install in a new terminal:
-```powershell
-node -v
-npm -v
-```
-
-**macOS:**  
-Install via [Homebrew](https://brew.sh):
-```bash
-brew install node
-```
-
-**Linux (Ubuntu/Debian):**
-```bash
-curl -fsSL https://deb.nodesource.com/setup_lts.x | sudo -E bash -
-sudo apt-get install -y nodejs
-```
-
-
-#### Install frontend dependencies
+You need Node 20+ (LTS).
 
 ```bash
 cd frontend
 npm install
 ```
 
-The app will be available at `http://localhost:5173`.
+Then either `npm run dev` (or use the root `start.ps1` / `start.sh`).
+
+---
+
+## Backend tests
+
+Tests live in `backend/tests/` and use `pytest`. From `backend/`:
+
+```bash
+python -m pytest tests/ -q
+```
+
+With coverage:
+
+```bash
+python -m pytest --cov=app --cov-report=term-missing tests/
+python -m pytest --cov=app --cov-report=html tests/   # → backend/htmlcov/index.html
+```
 
 ---
 
@@ -161,50 +140,67 @@ The app will be available at `http://localhost:5173`.
 
 ```
 comp6030-group-project/
+├── README.md
+├── CLAUDE.md                   # workflow rules + model / pipeline reference (not committed)
+├── start.ps1 / start.sh        # launchers for backend + frontend
+├── .venv/                      # single Python venv for the whole project
 ├── backend/
-│   ├── app/
-│   │   ├── core/          # Config, settings, rate limiter
-│   │   ├── models/        # Pydantic schemas
-│   │   ├── routers/       # API route handlers
-│   │   │   ├── video.py   # Upload + async job processing
-│   │   │   └── stream.py  # WebSocket live stream (WIP)
-│   │   ├── services/
-│   │   │   └── inference.py  # YOLOv8 wrapper
-│   │   └── main.py
-│   ├── models/            # YOLOv8 weights
-│   └── requirements.txt
-├── frontend/
-│   ├── src/
-│   │   ├── pages/         # Upload, Dashboard, LiveView
-│   │   ├── components/    # Navbar
-│   │   └── api/           # Axios client
-│   └── package.json
-├── start.ps1              # Windows launcher
-└── start.sh               # Mac/Linux launcher
+│   ├── requirements.txt
+│   ├── cfg/botsort_basketball.yaml
+│   ├── models/                 # YOLO weights (5class_model.pt, best.pt, …)
+│   ├── replays/                # persistent storage — annotated MP4s + per-metric JPEGs
+│   │                           # (created at runtime; also holds jobs.json / shot_jobs.json)
+│   ├── tests/
+│   └── app/
+│       ├── main.py             # FastAPI app, CORS, lifespan, logging
+│       ├── core/config.py      # pydantic-settings — env-driven config
+│       ├── routers/
+│       │   ├── video.py        # /video/*  upload + R2 + cancel + TTL
+│       │   ├── shot.py         # /shot/*   mirrors video.py + frame breakdown endpoint
+│       │   ├── stream.py       # /stream/ws  WebSocket live stream (WIP)
+│       │   └── logs.py         # /logs/ws    log stream over WebSocket
+│       └── services/
+│           ├── inference.py    # YOLO loader, resolves settings.model_filename
+│           ├── storage.py      # Cloudflare R2 wrapper (upload / delete)
+│           └── shot_analysis/  # split subpackage:
+│               ├── pipeline.py # analyse_shot orchestrator (Pass 1 + pose pass + Pass 2)
+│               ├── types.py    # dataclasses, TypedDicts, AnalysisCancelled, joint indices
+│               ├── pose.py     # pose pass, shooter selection, timing detection
+│               ├── metrics.py  # per-metric calc, arc fit, follow-through, pocket consistency
+│               └── render.py   # _RenderScale + draw helpers + per-metric annotations + frame extraction
+└── frontend/
+    └── src/
+        ├── App.jsx             # / /upload /shot /live /dashboard /replay /logs
+        ├── api/client.js
+        ├── components/         # Navbar, VideoSettings, TeamSetup
+        └── pages/              # Menu, Upload, ShotFeedback, LiveView, Replay, Dashboard, Logs
 ```
 
-## Git config
+---
+
+## Cloudflare R2 (optional)
+
+Without R2, processed videos live on the local disk under `backend/replays/`
+and get evicted after `VIDEO_TTL_DAYS` (default 7). To make them publicly
+streamable from anywhere:
+
+1. Create a free Cloudflare account: <https://dash.cloudflare.com>
+2. R2 Object Storage → **Create bucket** (e.g. `hooper-vision`).
+3. On the bucket settings page, enable **Public access** (R2.dev subdomain) and copy the public URL (e.g. `https://pub-abc123.r2.dev`).
+4. R2 → **Manage R2 API tokens** → Create API token with Object Read & Write on your bucket. Copy the Account ID, Access Key ID, Secret Access Key.
+5. Bucket → Settings → CORS policy:
+   ```json
+   [{"AllowedOrigins":["*"],"AllowedMethods":["GET"],"AllowedHeaders":["*"]}]
+   ```
+6. Paste those four values into `backend/.env`. The app picks them up automatically — `storage.is_configured()` returns `True` and uploads start happening transparently.
+
+---
+
+## Git
 
 ```bash
-git config --global user.name "Your Name"
+git config --global user.name  "Your Name"
 git config --global user.email "your.email@kent.ac.uk"
 ```
 
-## Cloudflare R2
-
-optional
- Without these, processed videos are stored on local disk (they disappear on every restart).
-
-Setup steps:
-1. Create a free Cloudflare account at https://dash.cloudflare.com
-2. Go to R2 Object Storage → Create bucket  (e.g. "hooper-vision")
-3. On the bucket settings page, enable "Public access" (R2.dev subdomain)
-   Copy the public URL shown (e.g. https://pub-abc123.r2.dev)
-4. Go to R2 → Manage R2 API tokens → Create API token
-   Permissions: Object Read & Write on your bucket
-   Copy the Account ID, Access Key ID, and Secret Access Key
-5. Configure R2 bucket CORS (only needed if you ever proxy bytes directly;
-   In the bucket → Settings → CORS policy, add:
-     [{"AllowedOrigins":["*"],"AllowedMethods":["GET"],"AllowedHeaders":["*"]}]
-6. Fill in the values below and rename this file to .env
-* Already configured, .env shared with team 
+The repo lives on Kent GitLab; pushes use SSH (see step 1 of Setup).

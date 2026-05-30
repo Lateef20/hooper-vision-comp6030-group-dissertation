@@ -223,7 +223,6 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: 100%;
   }
   
   .replay-player-meta {
@@ -248,13 +247,24 @@
   
   .replay-video {
     width: 100%;
-    flex: 1;
     display: block;
     background: #000;
     max-height: 480px;
     object-fit: contain;
   }
   
+  .replay-session-type-badge {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    opacity: 0.75;
+  }
+
+  .replay-shot-cards {
+    padding: 1rem;
+    border-top: 1px solid var(--border);
+    overflow-y: auto;
+  }
+
   /* Responsive */
   @media (max-width: 700px) {
     .replay-layout {

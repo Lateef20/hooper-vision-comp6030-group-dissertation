@@ -29,7 +29,11 @@ def _client():
     )
 
 
-def upload(local_path: str, object_key: str) -> str | None:
+def upload(
+    local_path: str,
+    object_key: str,
+    content_type: str = "video/mp4",
+) -> str | None:
     """Upload a local file to R2. Returns public URL on success, None on any failure."""
     if not is_configured():
         return None
@@ -38,7 +42,7 @@ def upload(local_path: str, object_key: str) -> str | None:
             local_path,
             settings.r2_bucket_name,
             object_key,
-            ExtraArgs={"ContentType": "video/mp4"},
+            ExtraArgs={"ContentType": content_type},
         )
         base = settings.r2_public_url.rstrip("/")
         if base:
