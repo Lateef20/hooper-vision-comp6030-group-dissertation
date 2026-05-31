@@ -42,7 +42,7 @@ echo "Starting frontend →  http://localhost:5173"
 echo "Press Ctrl+C to stop both."
 echo ""
 
-cd "$ROOT/backend" && uvicorn app.main:app --reload &
+cd "$ROOT/backend" && uvicorn app.main:app --reload --host 0.0.0.0 &
 BACKEND_PID=$!
 
 cd "$ROOT/frontend" && npm run dev &

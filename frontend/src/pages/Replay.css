@@ -32,6 +32,28 @@
     color: var(--text);
   }
   
+  .replay-refresh-btn {
+    background: none;
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-size: 1rem;
+    line-height: 1;
+    padding: 0.15rem 0.45rem;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: color 0.15s, border-color 0.15s;
+  }
+
+  .replay-refresh-btn:hover:not(:disabled) {
+    color: var(--orange);
+    border-color: var(--orange);
+  }
+
+  .replay-refresh-btn:disabled {
+    opacity: 0.4;
+    cursor: default;
+  }
+
   .replay-session-count {
     font-size: 0.75rem;
     color: var(--text-muted);
@@ -144,6 +166,24 @@
   .replay-session-delete:hover {
     color: #ef4444;
     background: rgba(239, 68, 68, 0.1);
+  }
+
+  .replay-session-expiry {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+  }
+
+  .replay-session-expiry.expiring-soon {
+    color: #f59e0b;
+  }
+
+  .replay-session-expiry.expired {
+    color: #ef4444;
+    font-weight: 500;
+  }
+
+  .replay-session-item.expired {
+    opacity: 0.55;
   }
 
   .replay-rename-input {

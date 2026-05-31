@@ -46,10 +46,26 @@ export default function Replay() {
     fetchSessions()
   }, [])
 
+  const isExpired = (expiresAt) => expiresAt && new Date(expiresAt) <= new Date()
+
+  const formatExpiry = (expiresAt) => {
+    if (!expiresAt) return null
+    const d = new Date(expiresAt)
+    const now = new Date()
+    if (d <= now) return { label: 'Expired', cls: 'expired' }
+    const hoursLeft = (d - now) / 3_600_000
+    if (hoursLeft < 24) return { label: `Expires in ${Math.round(hoursLeft)}h`, cls: 'expiring-soon' }
+    return {
+      label: `Expires ${d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short' })}`,
+      cls: '',
+    }
+  }
+
   const handleSelect = (session) => {
     if (editingId) return
     setSelected(session)
-    setVideoError(false)
+    // Pre-empt the video error state for sessions we already know are expired
+    setVideoError(isExpired(session.expiresAt))
   }
 
   const handleDelete = (jobId, e) => {
@@ -106,9 +122,19 @@ export default function Replay() {
         <aside className="replay-sidebar">
           <div className="replay-sidebar-header">
             <span className="replay-sidebar-title">Past Sessions</span>
-            <span className="replay-session-count">
-              {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <button
+                className="replay-refresh-btn"
+                onClick={fetchSessions}
+                disabled={loading}
+                title="Refresh sessions"
+              >
+                {loading ? '…' : '↻'}
+              </button>
+              <span className="replay-session-count">
+                {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'}
+              </span>
+            </div>
           </div>
 
           {loading ? (
@@ -126,7 +152,7 @@ export default function Replay() {
               {sessions.map((s) => (
                 <li
                   key={s.jobId}
-                  className={`replay-session-item ${selected?.jobId === s.jobId ? 'active' : ''}`}
+                  className={`replay-session-item ${selected?.jobId === s.jobId ? 'active' : ''} ${isExpired(s.expiresAt) ? 'expired' : ''}`}
                   onClick={() => handleSelect(s)}
                 >
                   <span className="replay-session-icon">🎬</span>
@@ -154,6 +180,12 @@ export default function Replay() {
                       </span>
                     )}
                     <span className="replay-session-date">{formatDate(s.timestamp)}</span>
+                    {s.expiresAt && (() => {
+                      const exp = formatExpiry(s.expiresAt)
+                      return exp ? (
+                        <span className={`replay-session-expiry ${exp.cls}`}>{exp.label}</span>
+                      ) : null
+                    })()}
                   </div>
                   <button
                     className="replay-session-delete"
@@ -183,8 +215,10 @@ export default function Replay() {
               <span className="replay-player-icon">⚠</span>
               <p className="replay-player-empty-title">Video unavailable</p>
               <p className="replay-player-empty-sub">
-                The annotated video for <strong>{selected.filename}</strong> is no longer stored
-                on the server. Re-upload and analyse the file to generate a new replay.
+                {isExpired(selected.expiresAt)
+                  ? <>The annotated video for <strong>{selected.filename}</strong> has expired and been deleted. Re-upload and analyse the file to generate a new replay.</>
+                  : <>The annotated video for <strong>{selected.filename}</strong> is no longer stored on the server. Re-upload and analyse the file to generate a new replay.</>
+                }
               </p>
             </div>
           ) : (
