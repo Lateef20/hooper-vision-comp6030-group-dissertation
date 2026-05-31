@@ -60,14 +60,45 @@ def _draw_frame_team_overlay(
     width: int,
     height: int,
     static_ball_centres: list[tuple[float, float]] | None = None,
+    expected_per_team: int = 0,
 ) -> None:
     """Paint team-coloured bboxes for players and the standard ball/basket boxes.
 
     Balls whose centre matches a known static off-court position are skipped so
     the overlay only tracks the live ball.
+
+    When expected_per_team > 0, suppresses ghost tracks: if a team has more
+    than expected_per_team player detections in this frame, the lowest-priority
+    ones are dropped. Priority: seed-assigned > linked orphan (by identity_sim)
+    > lowest YOLO confidence.
     """
     thick = max(2, round(min(width, height) / 540))
     font_scale = max(0.5, min(width, height) / 1440)
+
+    if expected_per_team > 0:
+        by_team: dict[str, list[TrackDetection]] = {}
+        for det in dets:
+            if det.cls_id not in (_PLAYER_CLS, _SHOOT_CLS):
+                continue
+            team = det.team
+            if team is None and det.track_id >= 0:
+                a = assignments.get(det.track_id)
+                if a:
+                    team = a.team
+            if team:
+                by_team.setdefault(team, []).append(det)
+        drop: set[int] = set()
+        for tdets in by_team.values():
+            if len(tdets) > expected_per_team:
+                tdets.sort(key=lambda d: (
+                    1 if d.track_id in assignments else 0,
+                    d.identity_sim or 0.0,
+                    d.conf,
+                ), reverse=True)
+                for det in tdets[expected_per_team:]:
+                    drop.add(id(det))
+        if drop:
+            dets = [d for d in dets if id(d) not in drop]
 
     for det in dets:
         x1, y1, x2, y2 = (int(v) for v in det.bbox)

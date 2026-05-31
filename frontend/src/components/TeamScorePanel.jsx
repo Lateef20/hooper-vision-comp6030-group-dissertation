@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { baseURL } from '../api/client'
 
-export default function TeamScorePanel({ score, stats, shotLog = [], autoAssigned = false, onSeek }) {
+export default function TeamScorePanel({ score, stats, shotLog = [], autoAssigned = false, onSeek, timeline }) {
   const [swapped, setSwapped] = useState(false)
   const [lightbox, setLightbox] = useState(null)
 
@@ -67,6 +67,8 @@ export default function TeamScorePanel({ score, stats, shotLog = [], autoAssigne
           </button>
         </div>
       )}
+
+      {timeline}
 
       {rows.length > 0 && (
         <div className="team-stats">

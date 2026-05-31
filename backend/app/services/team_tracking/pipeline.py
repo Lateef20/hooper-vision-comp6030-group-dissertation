@@ -386,6 +386,7 @@ def run_team_mode_phase_2(
     profiles_blob: bytes,
     phase1_detections_blob: bytes,
     seed_choices: dict[int, TeamLabel | None],
+    game_type: GameType,
     on_progress: Callable[[int, int], None] | None = None,
     on_cancel_check: Callable[[], bool] | None = None,
     frame_callback: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
@@ -567,6 +568,7 @@ def run_team_mode_phase_2(
             out = frame.copy()
             _draw_frame_team_overlay(
                 out, fi_render, dets, assignments, width, height, static_ball_centres,
+                expected_per_team=players_per_team(game_type),
             )
             if frame_callback is not None:
                 out = frame_callback(frame, out)

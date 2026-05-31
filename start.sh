@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start Hooper Vision — works for both local and mobile (same Wi-Fi) access.
+# Start Hooper Vision - works for both local and mobile (same Wi-Fi) access.
 # Run from the project root: bash start.sh
 
 set -e
@@ -19,7 +19,7 @@ else
 fi
 
 if [ -z "$LOCAL_IP" ]; then
-  echo "WARNING: Could not detect local network IP — mobile access may not work."
+  echo "WARNING: Could not detect local network IP -- mobile access may not work."
   LOCAL_IP="localhost"
 fi
 
@@ -57,13 +57,13 @@ echo "  Wrote frontend/.env.local  (VITE_API_URL=http://${LOCAL_IP}:8000)"
 
 # ── Print access info ──────────────────────────────────────────────────────
 echo ""
-echo "  ┌──────────────────────────────────────────────────────┐"
-echo "  │  Local (this machine):                               │"
-echo "  │    https://localhost:5173                            │"
-echo "  │                                                      │"
-echo "  │  Mobile / other devices (same Wi-Fi):               │"
-echo "  │    http://${LOCAL_IP}:5173"
-echo "  └──────────────────────────────────────────────────────┘"
+echo "  +------------------------------------------------------+"
+echo "  |  Local (this machine):                               |"
+echo "  |    http://localhost:5173                             |"
+echo "  |                                                      |"
+echo "  |  Mobile / other devices (same Wi-Fi):               |"
+echo "  |    http://${LOCAL_IP}:5173"
+echo "  +------------------------------------------------------+"
 echo ""
 echo "  Press Ctrl+C to stop."
 echo ""

@@ -42,6 +42,7 @@ router = APIRouter()
 
 _JOBS_FILE = REPLAYS_DIR / "jobs.json"
 _TEAM_SEED_DIR = REPLAYS_DIR / "team_seeds"
+_TRAVEL_LOG_DIR = REPLAYS_DIR / "travel_detection_logs"
 
 _INFER_EVERY_N = 3       # run YOLO every Nth frame; reuse detections for the rest
 _INFER_WIDTH   = 640     # downscale to this width before inference
@@ -139,6 +140,7 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str,
     job["started_at"] = started_at.isoformat()
     inference_runs = 0
     total_detections = 0
+    _travel_log_handler: logging.FileHandler | None = None
 
     try:
         cap = cv2.VideoCapture(tmp_in_path)
@@ -164,6 +166,16 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str,
         if travel_mode:
             from app.services.travel_detection_service import TravelDetector
             detector = TravelDetector(width, height)
+            _TRAVEL_LOG_DIR.mkdir(parents=True, exist_ok=True)
+            _travel_log_path = _TRAVEL_LOG_DIR / f"{job_id}.log"
+            _travel_log_handler = logging.FileHandler(str(_travel_log_path), mode="w", encoding="utf-8")
+            _travel_log_handler.setLevel(logging.DEBUG)
+            _travel_log_handler.setFormatter(logging.Formatter(
+                fmt="%(asctime)s %(levelname)-8s %(name)s — %(message)s",
+                datefmt="%H:%M:%S",
+            ))
+            logging.getLogger().addHandler(_travel_log_handler)
+            logger.info("Job %s — travel detection log: %s", job_id, _travel_log_path)
 
         # Downscale-only resize parameters
         if width > _INFER_WIDTH:
@@ -256,6 +268,13 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str,
         cleanup_files(tmp_in_path, out_path)
         _write_log_entry(job_id, job, settings_dict)
         save_jobs(_jobs, _JOBS_FILE)
+    finally:
+        if _travel_log_handler is not None:
+            try:
+                logging.getLogger().removeHandler(_travel_log_handler)
+                _travel_log_handler.close()
+            except Exception:
+                pass
 
 
 def _finalise_job_storage(job: dict, job_id: str, out_path: str, filename: str) -> None:
@@ -411,7 +430,7 @@ def _process_team_mode_phase_2(job_id: str, seed_choices: dict[int, TeamLabel | 
         h = int(cap_tmp.get(cv2.CAP_PROP_FRAME_HEIGHT))
         cap_tmp.release()
         from app.services.travel_detection_service import TravelDetector
-        detector = TravelDetector(w, h)
+        detector = TravelDetector(w, h, draw_possession_box=False)
 
     try:
         result = run_team_mode_phase_2(
@@ -420,6 +439,7 @@ def _process_team_mode_phase_2(job_id: str, seed_choices: dict[int, TeamLabel | 
             profiles_blob=state["profiles_blob"],
             phase1_detections_blob=state["detections_blob"],
             seed_choices=seed_choices,
+            game_type=state["game_type"],
             on_progress=_progress,
             on_cancel_check=_cancel,
             frame_callback=detector.process_frame if detector else None,
@@ -435,6 +455,7 @@ def _process_team_mode_phase_2(job_id: str, seed_choices: dict[int, TeamLabel | 
             return
 
         job["team_mode"] = True
+        job["video_fps"]  = round(result.fps, 2)
         job["team_final_score"] = {"A": result.final_score[0], "B": result.final_score[1]}
         job["team_assignments"] = [
             {"track_id": a.track_id, "team": a.team, "source": a.source,
@@ -603,7 +624,7 @@ async def upload_video(
         job_id, file.filename, team_mode,
         game_type if team_mode else "-",
         jersey_colour_mode if team_mode else "-",
-        bool(travel_detection_enabled) and not bool(team_mode),
+        bool(travel_detection_enabled),
     )
 
     loop = asyncio.get_running_loop()
