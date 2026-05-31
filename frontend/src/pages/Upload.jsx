@@ -466,7 +466,14 @@ export default function Upload() {
             ref={videoRef}
             src={streamUrl}
             controls
-            style={{ width: '100%', maxHeight: '480px', borderRadius: '8px', background: '#000', marginBottom: '0.75rem' }}
+            playsInline
+            style={{
+              width: '100%',
+              maxHeight: '480px',
+              borderRadius: '8px',
+              background: '#000',
+              marginBottom: '0.75rem',
+            }}
           />
 
           {progress.team_mode && progress.team_final_score && (

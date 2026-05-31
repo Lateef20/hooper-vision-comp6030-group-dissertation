@@ -37,6 +37,12 @@ body {
   margin: 0 auto;
 }
 
+@media (max-width: 600px) {
+  .main-content {
+    padding: 1rem;
+  }
+}
+
 /* Page layout */
 .page {
   display: flex;
@@ -113,7 +119,8 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.6rem 1.25rem;
+  padding: 0.65rem 1.25rem;
+  min-height: 44px;
   border-radius: 8px;
   font-size: 0.9rem;
   font-weight: 600;
@@ -192,6 +199,26 @@ body {
 .badge-green {
   background: rgba(34, 197, 94, 0.15);
   color: #22c55e;
+}
+
+/* Responsive grid utilities */
+.two-col-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 1rem;
+}
+
+.equal-col-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+}
+
+@media (max-width: 640px) {
+  .two-col-grid,
+  .equal-col-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 @keyframes hoops-slide {

@@ -4,7 +4,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     # Comma-separated in .env, e.g.:
     #   CORS_ORIGINS=http://localhost:5173,https://myapp.example.com
-    cors_origins: list[str] = ["http://localhost:5173"]
+    cors_origins: list[str] = ["*"]
 
     # Cloudflare R2 — leave blank to fall back to local disk storage
     r2_account_id: str = ""

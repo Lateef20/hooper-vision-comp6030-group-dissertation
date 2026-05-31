@@ -4,24 +4,21 @@ import { ShotBlock, ShotPagination } from '../components/ShotPieces'
 import './Replay.css'
 import './ShotFeedback.css'
 
-function getSessions() {
+function loadOverrides() {
   try {
-    const video = JSON.parse(localStorage.getItem('hv_sessions') || '[]').map(s => ({ ...s, type: s.type || 'video' }))
-    const shot  = JSON.parse(localStorage.getItem('hv_shot_sessions') || '[]')
-    return [...video, ...shot].sort((a, b) => new Date(b.timestamp) - new Date(a.timestamp))
-  } catch (e) {
-    console.warn('replay history parse error', e)
-    return []
+    return JSON.parse(localStorage.getItem('hv_overrides') || '{}')
+  } catch {
+    return {}
   }
 }
 
-function saveSessions(sessions) {
-  localStorage.setItem('hv_sessions',       JSON.stringify(sessions.filter(s => s.type !== 'shot')))
-  localStorage.setItem('hv_shot_sessions',  JSON.stringify(sessions.filter(s => s.type === 'shot')))
+function saveOverrides(overrides) {
+  localStorage.setItem('hv_overrides', JSON.stringify(overrides))
 }
 
 export default function Replay() {
   const [sessions, setSessions] = useState([])
+  const [loading, setLoading] = useState(true)
   const [selected, setSelected] = useState(null)
   const [videoError, setVideoError] = useState(false)
   const [editingId, setEditingId] = useState(null)
@@ -31,8 +28,27 @@ export default function Replay() {
   const [currentShotIndex, setCurrentShotIndex] = useState(0)
   const videoRef = useRef(null)
 
+  const fetchSessions = async () => {
+    setLoading(true)
+    try {
+      const { data } = await client.get('/video/sessions')
+      const overrides = loadOverrides()
+      const merged = data
+        .filter(s => !overrides[s.jobId]?.deleted)
+        .map(s => ({
+          ...s,
+          filename: overrides[s.jobId]?.filename ?? s.filename,
+        }))
+      setSessions(merged)
+    } catch {
+      setSessions([])
+    } finally {
+      setLoading(false)
+    }
+  }
+
   useEffect(() => {
-    setSessions(getSessions())
+    fetchSessions()
   }, [])
 
   const isExpired = (expiresAt) => expiresAt && new Date(expiresAt) <= new Date()
@@ -77,8 +93,10 @@ export default function Replay() {
 
   const handleDelete = (jobId, e) => {
     e.stopPropagation()
+    const overrides = loadOverrides()
+    overrides[jobId] = { ...overrides[jobId], deleted: true }
+    saveOverrides(overrides)
     const updated = sessions.filter(s => s.jobId !== jobId)
-    saveSessions(updated)
     setSessions(updated)
     if (selected?.jobId === jobId) setSelected(null)
   }
@@ -91,14 +109,11 @@ export default function Replay() {
 
   const handleRenameCommit = (jobId) => {
     const trimmed = editValue.trim()
-    if (!trimmed) {
-      setEditingId(null)
-      return
-    }
-    const updated = sessions.map(s =>
-      s.jobId === jobId ? { ...s, filename: trimmed } : s
-    )
-    saveSessions(updated)
+    if (!trimmed) { setEditingId(null); return }
+    const overrides = loadOverrides()
+    overrides[jobId] = { ...overrides[jobId], filename: trimmed }
+    saveOverrides(overrides)
+    const updated = sessions.map(s => s.jobId === jobId ? { ...s, filename: trimmed } : s)
     setSessions(updated)
     if (selected?.jobId === jobId) setSelected(prev => ({ ...prev, filename: trimmed }))
     setEditingId(null)
@@ -109,6 +124,7 @@ export default function Replay() {
   const handleVideoError = () => setVideoError(true)
 
   const formatDate = (iso) => {
+    if (!iso) return ''
     const d = new Date(iso)
     return d.toLocaleDateString('en-GB', {
       day: '2-digit', month: 'short', year: 'numeric',
@@ -129,12 +145,26 @@ export default function Replay() {
         <aside className="replay-sidebar">
           <div className="replay-sidebar-header">
             <span className="replay-sidebar-title">Past Sessions</span>
-            <span className="replay-session-count">
-              {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'}
-            </span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              <button
+                className="replay-refresh-btn"
+                onClick={fetchSessions}
+                disabled={loading}
+                title="Refresh sessions"
+              >
+                {loading ? '…' : '↻'}
+              </button>
+              <span className="replay-session-count">
+                {sessions.length} {sessions.length === 1 ? 'session' : 'sessions'}
+              </span>
+            </div>
           </div>
 
-          {sessions.length === 0 ? (
+          {loading ? (
+            <div className="replay-empty">
+              <p>Loading sessions…</p>
+            </div>
+          ) : sessions.length === 0 ? (
             <div className="replay-empty">
               <span className="replay-empty-icon">📂</span>
               <p>No sessions yet.</p>
@@ -251,6 +281,7 @@ export default function Replay() {
                 key={selected.jobId}
                 className="replay-video"
                 controls
+                playsInline
                 onError={handleVideoError}
                 src={selected.type === 'shot'
                   ? `${client.defaults.baseURL}/shot/stream/${selected.jobId}`

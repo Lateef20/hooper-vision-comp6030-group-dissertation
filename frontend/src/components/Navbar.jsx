@@ -41,7 +41,7 @@ export default function Navbar() {
               onClick={() => setMenuOpen(false)}
             >
               <span className="nav-icon">{icon}</span>
-              {label}
+              <span className="nav-label">{label}</span>
             </NavLink>
           </li>
         ))}

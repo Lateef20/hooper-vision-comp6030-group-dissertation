@@ -39,7 +39,6 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter()
 
-
 _JOBS_FILE = REPLAYS_DIR / "jobs.json"
 _TEAM_SEED_DIR = REPLAYS_DIR / "team_seeds"
 _TRAVEL_LOG_DIR = REPLAYS_DIR / "travel_detection_logs"
@@ -54,6 +53,7 @@ _LOG_EVERY_N_FRAMES   = 100      # progress log interval during video processing
 _STREAM_CHUNK_BYTES   = 65536    # chunk size for HTTP Range streaming
 _PLAYER_CROP_PREFIX   = "/video/player-crop"  # URL prefix for seed-frame crop images
 _DEFAULT_VIDEO_FPS    = 25.0     # fallback when OpenCV can't read FPS from container
+
 
 def _evict_job(job_id: str) -> None:
     """Remove a job and delete its associated video from R2 or local disk."""
@@ -85,6 +85,7 @@ _jobs: dict[str, dict] = load_jobs(_JOBS_FILE)
 _team_state: dict[str, dict] = {}
 _executor = ThreadPoolExecutor(max_workers=2)
 _cleanup_expired()
+
 
 
 
@@ -561,6 +562,7 @@ def _process_team_mode_phase_2(job_id: str, seed_choices: dict[int, TeamLabel | 
         save_jobs(_jobs, _JOBS_FILE)
 
 
+
 @router.get("/model-status")
 async def model_status() -> dict[str, str]:
     try:
@@ -568,6 +570,23 @@ async def model_status() -> dict[str, str]:
         return {"status": "loaded", "model_type": type(model).__name__}
     except RuntimeError as exc:
         return {"status": "not loaded", "error": str(exc)}
+
+
+@router.get("/sessions")
+async def list_sessions():
+    """Return all completed jobs, newest first, for the Replay page."""
+    done = [
+        {
+            "jobId": job_id,
+            "filename": job["filename"],
+            "timestamp": job.get("timestamp", ""),
+            "expiresAt": job.get("expires_at"),
+        }
+        for job_id, job in _jobs.items()
+        if job["status"] == "done"
+    ]
+    done.sort(key=lambda s: s["timestamp"], reverse=True)
+    return done
 
 
 @router.post("/upload")
@@ -606,6 +625,7 @@ async def upload_video(
         "storage":             None,
         "expires_at":          None,
         "filename":            file.filename or "video",
+        "timestamp":           datetime.now(timezone.utc).isoformat(),
         "error":               None,
         "team_mode":           bool(team_mode),
         "game_type":           game_type if team_mode else None,
@@ -784,7 +804,7 @@ async def seed_teams(job_id: str, body: SeedTeamsBody):
 
 @router.get("/stream/{job_id}")
 async def stream_video(job_id: str, request: Request):
-    """Serve the annotated video. Redirects to R2 when available, else streams local file."""
+    """Serve the annotated video. Redirects to R2 when available, else streams local file with range request support."""
     job = _jobs.get(job_id)
     if job is None:
         raise HTTPException(status_code=404, detail="Job not found.")
@@ -809,6 +829,7 @@ async def stream_video(job_id: str, request: Request):
     file_size = Path(output_path).stat().st_size
     range_header = request.headers.get("Range")
 
+    # No range header — serve the full file
     if not range_header:
         return FileResponse(
             path=output_path,
@@ -816,6 +837,7 @@ async def stream_video(job_id: str, request: Request):
             headers={"Accept-Ranges": "bytes", "Content-Length": str(file_size)},
         )
 
+    # Parse the Range header e.g. "bytes=0-1023"
     try:
         range_val = range_header.strip().replace("bytes=", "")
         start_str, end_str = range_val.split("-")

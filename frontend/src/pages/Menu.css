@@ -8,7 +8,7 @@
     color: var(--text);
     font-family: 'Segoe UI', system-ui, sans-serif;
   }
-  
+
   /* Hero */
   .menu-hero {
     display: flex;
@@ -18,7 +18,7 @@
     gap: 1.25rem;
     text-align: center;
   }
-  
+
   .menu-hero-row {
     display: grid;
     grid-template-columns: 1fr auto 1fr;
@@ -28,17 +28,17 @@
     max-width: 960px;
     margin: 0 auto;
   }
-  
+
   .menu-detection-left {
     display: flex;
     justify-content: flex-end;
   }
-  
+
   .menu-detection-right {
     display: flex;
     justify-content: flex-start;
   }
-  
+
   .menu-detection-img {
     width: 220px;
     height: auto;
@@ -46,7 +46,7 @@
     border: 1px solid var(--border);
     box-shadow: 0 0 28px rgba(249, 115, 22, 0.14);
   }
-  
+
   .menu-logo {
     max-width: 420px;
     width: 100%;
@@ -54,19 +54,19 @@
     display: block;
     border-radius: 8px;
   }
-  
+
   .menu-tagline {
     font-size: 1.05rem;
     color: var(--text-muted);
     max-width: 460px;
     line-height: 1.6;
   }
-  
+
   .menu-tagline-accent {
     color: var(--orange);
     font-weight: 600;
   }
-  
+
   .menu-divider {
     width: 48px;
     height: 3px;
@@ -74,7 +74,7 @@
     border-radius: 99px;
     opacity: 0.6;
   }
-  
+
   /* Cards grid */
   .menu-grid {
     display: grid;
@@ -85,23 +85,29 @@
     width: 100%;
     margin: 0 auto;
   }
-  
+
   @media (max-width: 700px) {
     .menu-grid {
       grid-template-columns: 1fr;
+      padding: 1rem 1rem 2rem;
     }
-  }
 
-  @media (max-width: 640px) {
+    .menu-hero {
+      padding: 1rem 1rem 1.5rem;
+    }
+
     .menu-hero-row {
       grid-template-columns: 1fr;
-      gap: 1rem;
+      justify-items: center;
     }
-    .menu-detection-img {
-      width: 100%;
+
+    .menu-detection-left,
+    .menu-detection-right {
+      display: none;
+    }
+
+    .menu-logo {
       max-width: 280px;
-      margin: 0 auto;
-      display: block;
     }
   }
 
@@ -110,7 +116,7 @@
       grid-template-columns: repeat(2, 1fr);
     }
   }
-  
+
   .menu-card {
     background: var(--bg-card);
     border: 1px solid var(--border);
@@ -124,13 +130,13 @@
     text-align: center;
     gap: 0.75rem;
   }
-  
+
   .menu-card:hover {
     background: var(--bg-card-hover);
     border-color: var(--orange);
     transform: translateY(-3px);
   }
-  
+
   .menu-card-icon {
     font-size: 1.75rem;
     display: flex;
@@ -142,19 +148,19 @@
     background: rgba(249, 115, 22, 0.1);
     border: 1px solid rgba(249, 115, 22, 0.2);
   }
-  
+
   .menu-card-title {
     font-size: 1rem;
     font-weight: 600;
     color: var(--text);
   }
-  
+
   .menu-card-desc {
     font-size: 0.82rem;
     color: var(--text-muted);
     line-height: 1.5;
   }
-  
+
   /* Badges */
   .menu-badge {
     display: inline-block;
@@ -163,12 +169,12 @@
     font-size: 0.7rem;
     font-weight: 600;
   }
-  
+
   .menu-badge-ready {
     background: rgba(249, 115, 22, 0.15);
     color: var(--orange);
   }
-  
+
   .menu-badge-soon {
     background: rgba(148, 163, 184, 0.1);
     color: var(--text-muted);
