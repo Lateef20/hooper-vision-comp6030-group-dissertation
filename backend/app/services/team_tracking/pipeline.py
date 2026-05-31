@@ -388,6 +388,7 @@ def run_team_mode_phase_2(
     seed_choices: dict[int, TeamLabel | None],
     on_progress: Callable[[int, int], None] | None = None,
     on_cancel_check: Callable[[], bool] | None = None,
+    frame_callback: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
 ) -> TeamModePhase2Result:
     """Resume tracking from the start, propagate teams, write annotated MP4."""
     import pickle
@@ -567,6 +568,8 @@ def run_team_mode_phase_2(
             _draw_frame_team_overlay(
                 out, fi_render, dets, assignments, width, height, static_ball_centres,
             )
+            if frame_callback is not None:
+                out = frame_callback(frame, out)
             writer.write(out)
             fi_render += 1
     finally:

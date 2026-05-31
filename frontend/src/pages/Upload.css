@@ -268,8 +268,21 @@
 .shot-outcome.make { color: #4ade80; }
 .shot-outcome.miss { color: #f87171; }
 
+/* Scrollable wrapper for the stats table on narrow screens */
+.team-stats-table-wrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.team-shot-row { min-height: 44px; }
+
 @media (max-width: 540px) {
   .team-num { font-size: 1.9rem; }
   .team-score-cell { min-width: 84px; padding: 0.5rem 0.7rem; }
   .team-stats-table th, .team-stats-table td { padding: 0.35rem 0.4rem; font-size: 0.82rem; }
+}
+
+@media (max-width: 480px) {
+  .team-score-header { flex-direction: column; gap: 0.5rem; }
+  .upload-game-pill { flex: 1; min-width: 56px; text-align: center; }
 }

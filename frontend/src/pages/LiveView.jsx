@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import VideoSettings, { defaultVideoSettings } from '../components/VideoSettings'
+import './LiveView.css'
 
 export default function LiveView() {
   const [streaming, setStreaming] = useState(false)
@@ -36,7 +37,7 @@ export default function LiveView() {
       {/* Settings panel — always visible so user can configure before starting */}
       <VideoSettings settings={settings} onChange={setSettings} />
 
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+      <div className="lv-info-grid">
         <div className="card">
           <h2>Real-time Detection</h2>
           <p>

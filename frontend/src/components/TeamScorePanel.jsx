@@ -71,6 +71,7 @@ export default function TeamScorePanel({ score, stats, shotLog = [], autoAssigne
       {rows.length > 0 && (
         <div className="team-stats">
           <h3>Per-player stats</h3>
+          <div className="team-stats-table-wrap">
           <table className="team-stats-table">
             <thead>
               <tr>
@@ -114,6 +115,7 @@ export default function TeamScorePanel({ score, stats, shotLog = [], autoAssigne
               })}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 

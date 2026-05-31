@@ -35,8 +35,6 @@ from app.services.team_tracking import (
     run_team_mode_phase_1,
     run_team_mode_phase_2,
 )
-from app.services.travel_detection_service import travel_detection
-
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
@@ -55,13 +53,6 @@ _LOG_EVERY_N_FRAMES   = 100      # progress log interval during video processing
 _STREAM_CHUNK_BYTES   = 65536    # chunk size for HTTP Range streaming
 _PLAYER_CROP_PREFIX   = "/video/player-crop"  # URL prefix for seed-frame crop images
 _DEFAULT_VIDEO_FPS    = 25.0     # fallback when OpenCV can't read FPS from container
-
-def _cleanup_files(*paths: str) -> None:
-    for p in paths:
-        try:
-            os.unlink(p)
-        except OSError:
-            pass
 
 def _evict_job(job_id: str) -> None:
     """Remove a job and delete its associated video from R2 or local disk."""
@@ -134,7 +125,8 @@ def _scale_detections(detections: list, scale_x: float, scale_y: float) -> list:
 
 
 def _process_video(job_id: str, tmp_in_path: str, out_path: str,
-                   filename: str, settings_dict: dict) -> None:
+                   filename: str, settings_dict: dict,
+                   travel_mode: bool = False) -> None:
     job = _jobs[job_id]
     if job.get("cancelled"):
         job["status"] = "cancelled"
@@ -167,6 +159,11 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str,
         )
 
         writer = open_video_writer(out_path, fps, width, height)
+
+        detector = None
+        if travel_mode:
+            from app.services.travel_detection_service import TravelDetector
+            detector = TravelDetector(width, height)
 
         # Downscale-only resize parameters
         if width > _INFER_WIDTH:
@@ -208,7 +205,11 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str,
                             job_id, frame_index, exc,
                         )
 
-                writer.write(draw_annotations(frame, last_detections, settings_dict))
+                yolo_annotated = draw_annotations(frame, last_detections, settings_dict)
+                if detector is not None:
+                    writer.write(detector.process_frame(frame, yolo_annotated))
+                else:
+                    writer.write(yolo_annotated)
                 frame_index += 1
                 job["frame"] = frame_index
 
@@ -233,6 +234,8 @@ def _process_video(job_id: str, tmp_in_path: str, out_path: str,
             "Job %s — finished %d frames for '%s' in %.1fs (%.1f fps throughput)",
             job_id, frame_index, filename, duration, throughput,
         )
+        if detector is not None:
+            detector.log_summary()
         faststart_video(out_path)
 
         job["processing_duration_seconds"] = round(duration, 2)
@@ -401,6 +404,15 @@ def _process_team_mode_phase_2(job_id: str, seed_choices: dict[int, TeamLabel | 
     def _cancel() -> bool:
         return bool(job.get("cancelled"))
 
+    detector = None
+    if job.get("travel_detection"):
+        cap_tmp = cv2.VideoCapture(tmp_in_path)
+        w = int(cap_tmp.get(cv2.CAP_PROP_FRAME_WIDTH))
+        h = int(cap_tmp.get(cv2.CAP_PROP_FRAME_HEIGHT))
+        cap_tmp.release()
+        from app.services.travel_detection_service import TravelDetector
+        detector = TravelDetector(w, h)
+
     try:
         result = run_team_mode_phase_2(
             video_path=tmp_in_path,
@@ -410,7 +422,11 @@ def _process_team_mode_phase_2(job_id: str, seed_choices: dict[int, TeamLabel | 
             seed_choices=seed_choices,
             on_progress=_progress,
             on_cancel_check=_cancel,
+            frame_callback=detector.process_frame if detector else None,
         )
+
+        if detector is not None:
+            detector.log_summary()
 
         if job.get("cancelled"):
             job["status"] = "cancelled"
@@ -488,6 +504,26 @@ def _process_team_mode_phase_2(job_id: str, seed_choices: dict[int, TeamLabel | 
                 "outcome":     outcome,
                 "crop_url":    crop_url,
             })
+        # Add any MAKE events not matched to a shot attempt.
+        # ball_in_hand attribution fires when no PS passed the basket-zone gate,
+        # so those makes would otherwise be invisible in the shot breakdown.
+        for ei, e in enumerate(result.events):
+            if ei in used_event_indices:
+                continue
+            original_tid = result.crop_id_map.get(e.shooter_identity, e.shooter_identity)
+            crop_file = seed_dir / f"player_{original_tid}.jpg"
+            crop_url = (
+                f"{_PLAYER_CROP_PREFIX}/{job_id}/{original_tid}"
+                if crop_file.exists() else None
+            )
+            shot_log.append({
+                "frame":       e.frame,
+                "timestamp_s": round(e.frame / fps, 1),
+                "team":        e.team,
+                "identity":    e.shooter_identity,
+                "outcome":     "make",
+                "crop_url":    crop_url,
+            })
         shot_log.sort(key=lambda x: x["frame"])
         job["team_shot_log"] = shot_log
 
@@ -503,40 +539,6 @@ def _process_team_mode_phase_2(job_id: str, seed_choices: dict[int, TeamLabel | 
         cleanup_files(tmp_in_path, out_path)
         save_jobs(_jobs, _JOBS_FILE)
 
-
-def _process_video_travel(job_id: str, tmp_in_path: str, out_path: str, filename: str, settings_dict: dict) -> None:
-    job = _jobs[job_id]
-    job["status"] = "processing"
-    started_at = datetime.now(timezone.utc)
-    job["started_at"] = started_at.isoformat()
-
-    if job.get("cancelled"):
-        job["status"] = "cancelled"
-        cleanup_files(tmp_in_path)
-        save_jobs(_jobs, _JOBS_FILE)
-        return
-
-    try:
-        clean_output_path = travel_detection(tmp_in_path, out_path, job_id, filename, job, logger, started_at, False, True)
-        job["output_path"] = out_path
-        job["status"] = "done"
-        if clean_output_path:
-            cleanup_files(tmp_in_path, out_path)
-        else:
-            cleanup_files(tmp_in_path)
-        _write_log_entry(job_id, job, settings_dict)
-        save_jobs(_jobs, _JOBS_FILE)
-
-    except Exception as exc:
-        completed_at = datetime.now(timezone.utc)
-        duration = (completed_at - started_at).total_seconds()
-        logger.exception("Job %s — unexpected error after %.1fs", job_id, duration)
-        job["status"] = "error"
-        job["error"] = str(exc)
-        job["processing_duration_seconds"] = round(duration, 2)
-        cleanup_files(tmp_in_path, out_path)
-        _write_log_entry(job_id, job, settings_dict)
-        save_jobs(_jobs, _JOBS_FILE)
 
 @router.get("/model-status")
 async def model_status() -> dict[str, str]:
@@ -555,6 +557,7 @@ async def upload_video(
     team_mode: bool = Form(False),
     game_type: str = Form("3v3"),
     jersey_colour_mode: bool = Form(False),
+    travel_detection_enabled: bool = Form(False),
 ):
     validate_upload(file)
 
@@ -587,6 +590,7 @@ async def upload_video(
         "game_type":           game_type if team_mode else None,
         "jersey_colour_mode":  bool(jersey_colour_mode) if team_mode else False,
         "phase":               None,
+        "travel_detection":    bool(travel_detection_enabled),
         "started_at":          None,
         "processing_duration_seconds": None,
         "throughput_fps":      None,
@@ -595,10 +599,11 @@ async def upload_video(
         "resolution":          None,
     }
     logger.info(
-        "Job %s queued for '%s' (team_mode=%s game_type=%s jersey_colour_mode=%s)",
+        "Job %s queued for '%s' (team_mode=%s game_type=%s jersey_colour_mode=%s travel_detection=%s)",
         job_id, file.filename, team_mode,
         game_type if team_mode else "-",
         jersey_colour_mode if team_mode else "-",
+        bool(travel_detection_enabled) and not bool(team_mode),
     )
 
     loop = asyncio.get_running_loop()
@@ -614,6 +619,7 @@ async def upload_video(
             _executor, _process_video,
             job_id, tmp_in_path, out_path,
             file.filename or "video", parsed_settings,
+            bool(travel_detection_enabled),
         )
 
     return {"job_id": job_id, "team_mode": bool(team_mode)}
@@ -630,8 +636,9 @@ async def get_progress(job_id: str):
         "total":      job["total"],
         "error":      job["error"],
         "expires_at": job.get("expires_at"),
-        "team_mode":  bool(job.get("team_mode")),
-        "phase":      job.get("phase"),
+        "team_mode":        bool(job.get("team_mode")),
+        "phase":            job.get("phase"),
+        "travel_detection": bool(job.get("travel_detection")),
         "processing_duration_seconds": job.get("processing_duration_seconds"),
         "throughput_fps": job.get("throughput_fps"),
         "avg_detections": job.get("avg_detections"),

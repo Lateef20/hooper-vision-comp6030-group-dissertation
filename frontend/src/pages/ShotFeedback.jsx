@@ -79,9 +79,14 @@ export default function ShotFeedback() {
   const chunksRef           = useRef([])
   const durationTimerRef    = useRef(null)
   const inputRef            = useRef(null)
+  const captureRef          = useRef(null)
   const pollRef             = useRef(null)
   const videoRef            = useRef(null)
   const uploadedFilenameRef = useRef(null)
+
+  // True when the browser doesn't expose getUserMedia (non-secure context, older browser).
+  // Use native <input capture> instead.
+  const useMobileCamera = !navigator.mediaDevices?.getUserMedia
 
   useEffect(() => { streamRef.current = stream }, [stream])
 
@@ -95,9 +100,14 @@ export default function ShotFeedback() {
 
   useEffect(() => {
     if (mode !== 'camera') return
+    if (useMobileCamera) return
     let cancelled = false
     const init = async () => {
       setCameraError(null)
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setCameraError('Camera API not available. Open the app on localhost or over HTTPS.')
+        return
+      }
       try {
         const s = await navigator.mediaDevices.getUserMedia({
           video: { facingMode: { ideal: 'environment' } }, audio: false,
@@ -111,7 +121,7 @@ export default function ShotFeedback() {
         setCameraDevices(vd)
         setSelectedDeviceId(s.getVideoTracks()[0]?.getSettings()?.deviceId || vd[0]?.deviceId || '')
       } catch (err) {
-        if (!cancelled) setCameraError('Camera access denied: ' + err.message)
+        if (!cancelled) setCameraError(err.name === 'NotAllowedError' ? 'Camera permission denied by the browser.' : 'Could not access camera: ' + err.message)
       }
     }
     init()
@@ -208,6 +218,10 @@ export default function ShotFeedback() {
   const handleDeviceChange = async (deviceId) => {
     setSelectedDeviceId(deviceId)
     streamRef.current?.getTracks().forEach(t => t.stop())
+    if (!navigator.mediaDevices?.getUserMedia) {
+      setCameraError('Camera API not available. Open the app on localhost or over HTTPS.')
+      return
+    }
     try {
       const s = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId } }, audio: false })
       setStream(s)
@@ -337,34 +351,55 @@ export default function ShotFeedback() {
       )}
 
       {mode === 'camera' && isIdle && (
-        <div className="sf-camera-container">
-          {cameraDevices.length > 1 && (
-            <select className="sf-device-select" value={selectedDeviceId}
-              onChange={(e) => handleDeviceChange(e.target.value)} disabled={isRecording}>
-              {cameraDevices.map(d => (
-                <option key={d.deviceId} value={d.deviceId}>
-                  {d.label || `Camera ${cameraDevices.indexOf(d) + 1}`}
-                </option>
-              ))}
-            </select>
-          )}
-          <div className={`sf-preview-wrap ${isRecording ? 'sf-recording-active' : ''}`}>
-            <video ref={previewRef} autoPlay muted playsInline className="sf-preview" />
-            {isRecording && (
-              <div className="sf-rec-badge">
-                <span className="sf-rec-dot" />
-                REC {fmtDuration(recordingDuration)}
-              </div>
+        useMobileCamera ? (
+          <div
+            className="placeholder-zone"
+            onClick={() => captureRef.current?.click()}
+            style={{ cursor: 'pointer' }}
+          >
+            <span className="icon">📷</span>
+            <p>Tap to record a shot with your camera</p>
+            <p style={{ marginTop: '0.4rem', fontSize: '0.8rem' }}>Your device's native camera will open</p>
+            {cameraError && <p style={{ color: '#f87171', fontSize: '0.85rem', marginTop: '0.5rem' }}>{cameraError}</p>}
+            <input
+              ref={captureRef}
+              type="file"
+              accept="video/*"
+              capture="environment"
+              style={{ display: 'none' }}
+              onChange={(e) => { if (e.target.files[0]) uploadAndAnalyse(e.target.files[0]) }}
+            />
+          </div>
+        ) : (
+          <div className="sf-camera-container">
+            {cameraDevices.length > 1 && (
+              <select className="sf-device-select" value={selectedDeviceId}
+                onChange={(e) => handleDeviceChange(e.target.value)} disabled={isRecording}>
+                {cameraDevices.map(d => (
+                  <option key={d.deviceId} value={d.deviceId}>
+                    {d.label || `Camera ${cameraDevices.indexOf(d) + 1}`}
+                  </option>
+                ))}
+              </select>
             )}
+            <div className={`sf-preview-wrap ${isRecording ? 'sf-recording-active' : ''}`}>
+              <video ref={previewRef} autoPlay muted playsInline className="sf-preview" />
+              {isRecording && (
+                <div className="sf-rec-badge">
+                  <span className="sf-rec-dot" />
+                  REC {fmtDuration(recordingDuration)}
+                </div>
+              )}
+            </div>
+            {cameraError && <p style={{ color: '#f87171', fontSize: '0.85rem' }}>{cameraError}</p>}
+            <div style={{ display: 'flex', gap: '0.75rem' }}>
+              {!isRecording
+                ? <button className="btn btn-primary sf-rec-btn" onClick={startRecording} disabled={!stream || !!cameraError}>Start Recording</button>
+                : <button className="btn btn-primary sf-stop-btn" onClick={stopRecording}>Stop &amp; Analyse</button>
+              }
+            </div>
           </div>
-          {cameraError && <p style={{ color: '#f87171', fontSize: '0.85rem' }}>{cameraError}</p>}
-          <div style={{ display: 'flex', gap: '0.75rem' }}>
-            {!isRecording
-              ? <button className="btn btn-primary sf-rec-btn" onClick={startRecording} disabled={!stream || !!cameraError}>Start Recording</button>
-              : <button className="btn btn-primary sf-stop-btn" onClick={stopRecording}>Stop &amp; Analyse</button>
-            }
-          </div>
-        </div>
+        )
       )}
 
       {isRunning && (

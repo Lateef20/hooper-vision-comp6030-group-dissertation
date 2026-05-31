@@ -221,6 +221,31 @@ export default function Replay() {
                 <span className="replay-player-filename">{selected.filename}</span>
                 <span className="replay-player-date">{formatDate(selected.timestamp)}</span>
               </div>
+              {selected.type !== 'shot' && (() => {
+                const s = selected.settings || {}
+                const badges = []
+                if (selected.teamMode) {
+                  badges.push({ label: `Team Mode${selected.gameType ? ` · ${selected.gameType}` : ''}`, colour: 'orange' })
+                  if (selected.jerseyColourMode) badges.push({ label: 'Jersey Auto-Detect', colour: 'orange' })
+                }
+                if (selected.travelDetection) badges.push({ label: 'Double Dribble Detection', colour: 'purple' })
+                if (s.inferEveryFrame)         badges.push({ label: 'Full Accuracy', colour: 'blue' })
+                if (s.boundingBoxes === false)  badges.push({ label: 'No Bounding Boxes', colour: 'muted' })
+                if (s.labels === false)         badges.push({ label: 'No Labels', colour: 'muted' })
+                if (s.skeleton)                badges.push({ label: 'Skeleton', colour: 'blue' })
+                if (s.playerId)                badges.push({ label: 'Player ID', colour: 'blue' })
+                if (s.ballTrail)               badges.push({ label: 'Ball Trail', colour: 'blue' })
+                if (badges.length === 0) return null
+                return (
+                  <div className="replay-settings-strip">
+                    {badges.map(b => (
+                      <span key={b.label} className={`replay-settings-badge replay-settings-badge-${b.colour}`}>
+                        {b.label}
+                      </span>
+                    ))}
+                  </div>
+                )
+              })()}
               <video
                 ref={videoRef}
                 key={selected.jobId}

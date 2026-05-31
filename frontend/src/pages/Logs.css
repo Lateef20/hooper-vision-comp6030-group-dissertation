@@ -75,3 +75,10 @@
   color: #475569;
   margin-top: -0.5rem;
 }
+
+@media (max-width: 640px) {
+  .log-terminal { height: 320px; }
+  .log-filter { max-width: 100%; }
+  .log-toolbar { flex-direction: column; align-items: stretch; }
+  .log-btn { align-self: flex-start; }
+}

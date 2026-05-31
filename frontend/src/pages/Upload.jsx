@@ -6,7 +6,6 @@ import TeamSetup from './TeamSetup'
 import './Upload.css'
 
 const POLL_INTERVAL_MS = 1000
-const GAME_TYPES = ['1v1', '2v2', '3v3', '4v4', '5v5']
 
 export default function Upload() {
   const [file, setFile] = useState(null)
@@ -19,6 +18,7 @@ export default function Upload() {
   const [teamMode, setTeamMode] = useState(false)
   const [gameType, setGameType] = useState('3v3')
   const [jerseyColourMode, setJerseyColourMode] = useState(false)
+  const [travelDetection, setTravelDetection] = useState(false)
   const [elapsedSeconds, setElapsedSeconds] = useState(0)
   const inputRef = useRef(null)
   const pollRef = useRef(null)
@@ -46,6 +46,10 @@ export default function Upload() {
               timestamp: new Date().toISOString(),
               expiresAt: data.expires_at || null,
               teamMode: !!data.team_mode,
+              gameType: teamMode ? gameType : null,
+              jerseyColourMode: teamMode ? jerseyColourMode : false,
+              travelDetection: !!data.travel_detection,
+              settings: { ...settings },
             })
             localStorage.setItem('hv_sessions', JSON.stringify(sessions.slice(0, 20)))
           } catch { /* silently ignore storage errors */ }
@@ -94,6 +98,7 @@ export default function Upload() {
     setStreamUrl(null)
     setError(null)
     setElapsedSeconds(0)
+    setTravelDetection(false)
     processingStartRef.current = null
   }
 
@@ -123,6 +128,7 @@ export default function Upload() {
       form.append('game_type', gameType)
       form.append('jersey_colour_mode', jerseyColourMode ? 'true' : 'false')
     }
+    form.append('travel_detection_enabled', travelDetection ? 'true' : 'false')
 
     try {
       const { data } = await client.post('/video/upload', form, {
@@ -228,57 +234,20 @@ export default function Upload() {
         />
       </div>
 
-      {/* Team-mode toggle + game type — only before run */}
+      {/* Unified settings panel — only before job starts */}
       {!isRunning && progress.status !== 'done' && (
-        <div className="upload-team-toggle">
-          <label className="upload-toggle-row">
-            <input
-              type="checkbox"
-              checked={teamMode}
-              onChange={(e) => setTeamMode(e.target.checked)}
-            />
-            <span>Team mode (track teams + score)</span>
-          </label>
-          {teamMode && (
-            <div className="upload-game-type">
-              <span className="upload-game-type-label">Game type</span>
-              <div className="upload-game-type-pills" role="radiogroup" aria-label="Game type">
-                {GAME_TYPES.map(t => (
-                  <button
-                    key={t}
-                    type="button"
-                    role="radio"
-                    aria-checked={t === gameType}
-                    className={`upload-game-pill ${t === gameType ? 'upload-game-pill-active' : ''}`}
-                    onClick={() => setGameType(t)}
-                  >
-                    {t}
-                  </button>
-                ))}
-              </div>
-            </div>
-          )}
-          {teamMode && (
-            <label className="upload-toggle-row" style={{ marginTop: '0.5rem' }}>
-              <input
-                type="checkbox"
-                checked={jerseyColourMode}
-                onChange={(e) => setJerseyColourMode(e.target.checked)}
-              />
-              <span>
-                Auto-detect teams by jersey colour
-                <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)', display: 'block' }}>
-                  Works best when teams wear clearly different colours
-                </span>
-              </span>
-            </label>
-          )}
-        </div>
-      )}
-
-      {/* Settings panel — only show before job starts */}
-      {!isRunning && progress.status !== 'done' && !teamMode && (
-        <VideoSettings settings={settings} onChange={setSettings} />
+        <VideoSettings
+          settings={settings}
+          onChange={setSettings}
+          teamMode={teamMode}
+          onTeamModeChange={setTeamMode}
+          gameType={gameType}
+          onGameTypeChange={setGameType}
+          jerseyColourMode={jerseyColourMode}
+          onJerseyColourModeChange={setJerseyColourMode}
+          travelDetection={travelDetection}
+          onTravelDetectionChange={setTravelDetection}
+        />
       )}
 
       {/* Progress bar */}

@@ -67,6 +67,7 @@
     border-radius: 8px;
     cursor: pointer;
     transition: background 0.15s;
+    min-height: 44px;
   }
   
   .vs-row:hover {
@@ -171,4 +172,51 @@
   .vs-info-wrap:hover .vs-info-tooltip,
   .vs-info-wrap:focus-within .vs-info-tooltip {
     display: block;
+  }
+
+  @media (max-width: 480px) {
+    .vs-info-tooltip {
+      width: 220px;
+      left: auto;
+      right: 0;
+      transform: none;
+    }
+  }
+
+  /* Disabled row (e.g. travel detection when team mode is on) */
+  .vs-row-disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+    pointer-events: none;
+  }
+
+  /* Game-type pill sub-row inside the settings panel */
+  .vs-pills-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.25rem 0.75rem 0.5rem;
+  }
+
+  .vs-pill {
+    padding: 0.25rem 0.75rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: transparent;
+    color: var(--text-muted);
+    font-size: 0.8rem;
+    font-weight: 500;
+    cursor: pointer;
+    transition: background 0.15s, color 0.15s, border-color 0.15s;
+  }
+
+  .vs-pill:hover {
+    border-color: var(--orange);
+    color: var(--text);
+  }
+
+  .vs-pill-active {
+    background: rgba(249, 115, 22, 0.15);
+    border-color: var(--orange);
+    color: var(--orange);
   }

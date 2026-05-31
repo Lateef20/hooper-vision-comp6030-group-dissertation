@@ -91,7 +91,20 @@
       grid-template-columns: 1fr;
     }
   }
-  
+
+  @media (max-width: 640px) {
+    .menu-hero-row {
+      grid-template-columns: 1fr;
+      gap: 1rem;
+    }
+    .menu-detection-img {
+      width: 100%;
+      max-width: 280px;
+      margin: 0 auto;
+      display: block;
+    }
+  }
+
   @media (min-width: 701px) and (max-width: 960px) {
     .menu-grid {
       grid-template-columns: repeat(2, 1fr);
