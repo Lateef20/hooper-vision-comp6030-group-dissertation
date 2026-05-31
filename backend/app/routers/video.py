@@ -75,6 +75,14 @@ def _is_expired(job: dict) -> bool:
         return False
 
 
+def _cleanup_files(*paths: str) -> None:
+    for p in paths:
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+
+
 def _evict_job(job_id: str) -> None:
     """Remove a job and delete its associated video from R2 or local disk."""
     job = _jobs.pop(job_id, None)
@@ -108,14 +116,6 @@ def _validate_upload(file) -> None:
             status_code=415,
             detail=f"Unsupported file type '{suffix}'. Allowed: {', '.join(_ALLOWED_SUFFIXES)}",
         )
-
-
-def _cleanup_files(*paths: str) -> None:
-    for p in paths:
-        try:
-            os.unlink(p)
-        except OSError:
-            pass
 
 
 def _write_log_entry(job_id: str, job: dict, settings: dict) -> None:
@@ -308,7 +308,6 @@ def _process_video_travel(job_id: str, tmp_in_path: str, out_path: str, filename
         _save_jobs()
         return
 
-
     inference_runs = 0
     total_detections = 0
 
@@ -322,7 +321,6 @@ def _process_video_travel(job_id: str, tmp_in_path: str, out_path: str, filename
             _cleanup_files(tmp_in_path)
         _write_log_entry(job_id, job, settings_dict)
         _save_jobs()
-
 
     except Exception as exc:
         completed_at = datetime.now(timezone.utc)

@@ -7,8 +7,6 @@ import tensorflow as tf
 import numpy as np
 import os
 
-print(os.getcwd())
-
 identify_players_model = YOLO("app/services/Travel-Detection-Resources/Hydra-Model/best_repacked.pt")
 identify_players_model.info()
 posemodel = YOLO("app/services/Travel-Detection-Resources/Pose-Model/yolo26n-pose.pt")
@@ -52,6 +50,14 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
     width = int(videoCap.get(cv2.CAP_PROP_FRAME_WIDTH))
     height = int(videoCap.get(cv2.CAP_PROP_FRAME_HEIGHT))
     total_frames = int(videoCap.get(cv2.CAP_PROP_FRAME_COUNT))
+    cancelled = False
+
+    total_detections = 0
+    inference_runs = 0
+
+    job_info_dict["total"] = total_frames
+    job_info_dict["video_fps"] = round(fps, 2)
+    job_info_dict["resolution"] = f"{width}x{height}"
 
     job_info_dict["total"] = total_frames
     logger.info(
@@ -62,6 +68,7 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
     if not output_video_writer.isOpened():
         output_video_writer.release()
         raise RuntimeError("Failed to initialise video writer.")
+
     nextFrame, frame = videoCap.read()
     player_in_possession_id_last_frame = None
     player_in_possession_actions = []
@@ -72,8 +79,13 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
     frames_since_last_sample = 0
     travel_persistence = 0
     frame_index = 0
+    cleanup_out_path = False
     try:
         while nextFrame:
+            if job_info_dict.get("cancelled"):
+                cancelled = True
+                break
+            inference_runs += 1
             player_ball_model_results = identify_players_model.track(frame, save=False, persist=True, conf=0.7)
             if player_ball_model_results:
                 prediction = player_ball_model_results[0]
@@ -82,6 +94,7 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
                 main_ball_confidence = None
                 travel_label = False
                 for box in prediction.boxes:
+                    total_detections += 1
                     class_id = int(box.cls)
                     if class_dict[class_id] == "ball":
                         ball_position = box.xywh[0, :2]
@@ -104,7 +117,7 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
                                 if ball_in_bounds((x1, y1, x2, y2), main_ball_position): ## Only deem the player in possession if the ball is close enough to them
                                     player_in_possession_id = int(box.id)
                                     player_in_possession_position = box.xywh[0, :2]
-                                    player_in_possession_distance_to_ball = torch.dist(player_in_possession_position, main_ball_position)  
+                                    player_in_possession_distance_to_ball = torch.dist(player_in_possession_position, main_ball_position)
                             else:
                                 ## if there is already a player in possession, find the player closest to the ball
                                 player_position = box.xywh[0,:2]
@@ -123,7 +136,7 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
                             x1, y1, x2, y2 = map(int, box.xyxy[0])
                             if showAnnotations:
                                 ## Draw the in posession bounding box and label
-                                cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 255), 2) 
+                                cv2.rectangle(img, (x1, y1), (x2, y2), (0, 0, 255), 2)
                                 cv2.rectangle(img, (x1, y1-20), (x1+130, y1), (0, 0, 255), -1)
                                 cv2.putText(img, "in possession", (x1+2, y1 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (255, 255, 255), 2)
                             pose_results = posemodel(img)
@@ -155,7 +168,7 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
                                                 player_in_possesion_keypoints = []
                                                 player_in_possession_actions = []
                                                 frames_since_last_sample = 0
-                                                player_in_possession_id_last_frame = player_in_possession_id 
+                                                player_in_possession_id_last_frame = player_in_possession_id
                                                 player_in_possesion_keypoints.append(normalised_x)
                                                 player_in_possesion_keypoints.append(normalised_y)
                                         break
@@ -178,7 +191,7 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
                             travel_label = True
                         player_in_possesion_keypoints = []
                     elif player_in_possession_id == player_in_possession_id_last_frame and player_in_possession_actions:
-                        cv2.putText(img, player_in_possession_actions[-1], (width // 2, height -10), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (255, 255, 255), 2) 
+                        cv2.putText(img, player_in_possession_actions[-1], (width // 2, height -10), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (255, 255, 255), 2)
                 if travel_persistence > 0 and not travel_label:
                     ## Display the travel label for a few frames after the frame where it is detected
                     cv2.putText(img, "DOUBLE DRIBBLE!", (width // 2, height -30), cv2.FONT_HERSHEY_SIMPLEX, 1.5, (245, 0, 20), 2)
@@ -195,7 +208,7 @@ def travel_detection(video_path, output_path, job_id, filename, job_info_dict, l
             job_id, frame_index, exc,
         )
         logger.warning(exc)
-    finally:    
+    finally:
         videoCap.release()
         output_video_writer.release()
-    logger.info("Job %s — finished %d frames for '%s'", job_id, frame_index, filename)  
+    logger.info("Job %s — finished %d frames for '%s'", job_id, frame_index, filename)
