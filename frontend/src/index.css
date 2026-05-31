@@ -127,6 +127,7 @@ body {
   border: none;
   cursor: pointer;
   transition: background 0.2s, transform 0.1s;
+  min-height: 44px;
 }
 
 .btn:active {
@@ -223,4 +224,12 @@ body {
 @keyframes hoops-slide {
   from { transform: translateX(-200%); }
   to   { transform: translateX(400%); }
+}
+
+/* ── Mobile global adjustments ───────────────────────────────────────── */
+@media (max-width: 640px) {
+  .main-content { padding: 1rem; }
+  .page-header h1 { font-size: 1.4rem; }
+  .placeholder-zone { padding: 2rem 1rem; }
+  .card { padding: 1rem; }
 }

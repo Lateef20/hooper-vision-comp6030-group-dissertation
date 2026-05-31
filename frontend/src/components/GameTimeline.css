@@ -1,0 +1,176 @@
+.gtl-wrap {
+  position: relative;
+  margin: 0.75rem 0 0.25rem;
+  padding: 1rem 1.1rem 0.75rem;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+
+.gtl-section-title {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--text-muted);
+  font-weight: 600;
+  margin: 0 0 0.85rem;
+}
+
+/* ── Lane rows ─────────────────────────────────────── */
+
+.gtl-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin-bottom: 0.5rem;
+}
+
+.gtl-label {
+  width: 1.2rem;
+  font-size: 0.78rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  flex-shrink: 0;
+  text-align: center;
+}
+
+.gtl-lane {
+  position: relative;
+  flex: 1;
+  height: 32px;
+  display: flex;
+  align-items: center;
+}
+
+.gtl-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  border-radius: 999px;
+}
+
+/* ── Dots ─────────────────────────────────────────── */
+
+.gtl-dot {
+  position: absolute;
+  transform: translateX(-50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  border: 2px solid;
+  cursor: pointer;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.1s ease, box-shadow 0.1s ease;
+  z-index: 2;
+}
+
+.gtl-dot:hover {
+  transform: translateX(-50%) scale(1.45);
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.25);
+}
+
+.gtl-dot-inner {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  opacity: 0.7;
+}
+
+/* ── Time axis ────────────────────────────────────── */
+
+.gtl-axis {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.6rem;
+  margin-top: 0.2rem;
+}
+
+.gtl-axis-spacer {
+  width: 1.8rem;
+  flex-shrink: 0;
+}
+
+.gtl-axis-track {
+  position: relative;
+  flex: 1;
+  height: 1.2rem;
+}
+
+.gtl-tick {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clamp first and last tick so they don't overflow */
+.gtl-tick:first-child { transform: translateX(0); }
+.gtl-tick:last-child  { transform: translateX(-100%); }
+
+/* ── Legend ───────────────────────────────────────── */
+
+.gtl-legend {
+  display: flex;
+  gap: 1rem;
+  margin-top: 0.6rem;
+}
+
+.gtl-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.gtl-legend-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  border: 2px solid #888;
+  display: inline-block;
+}
+
+.gtl-legend-make { background: #888; }
+.gtl-legend-miss { background: transparent; }
+
+/* ── Tooltip ──────────────────────────────────────── */
+
+.gtl-tooltip {
+  position: absolute;
+  top: 0.5rem;
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.95);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.4rem 0.65rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  font-size: 0.78rem;
+  pointer-events: none;
+  z-index: 10;
+  white-space: nowrap;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+.gtl-tt-team   { font-weight: 700; font-size: 0.82rem; }
+.gtl-tt-player { color: var(--text-muted); }
+.gtl-tt-time   { color: #f59e0b; font-variant-numeric: tabular-nums; }
+.gtl-tt-score  { color: var(--text-muted); font-size: 0.72rem; }
+
+.gtl-tt-outcome       { font-weight: 700; font-size: 0.72rem; letter-spacing: 0.05em; }
+.gtl-tt-outcome.make  { color: #4ade80; }
+.gtl-tt-outcome.miss  { color: #f87171; }
+
+@media (max-width: 480px) {
+  .gtl-dot { width: 12px; height: 12px; }
+  .gtl-tick { font-size: 0.62rem; }
+}

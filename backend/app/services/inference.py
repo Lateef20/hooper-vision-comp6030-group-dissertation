@@ -8,9 +8,21 @@ import cv2
 import numpy as np
 from ultralytics import YOLO
 
+from app.core.config import settings
+
 logger = logging.getLogger(__name__)
 
-MODEL_PATH: Path = Path(__file__).resolve().parents[2] / "models" / "player_and_ball_detector_v2.pt"
+_MODELS_DIR: Path = Path(__file__).resolve().parents[2] / "models"
+
+
+def _resolve_model_path() -> Path:
+    """Honour `settings.model_filename`. Absolute paths pass through;
+    bare filenames are looked up in `backend/models/`."""
+    p = Path(settings.model_filename)
+    return p if p.is_absolute() else _MODELS_DIR / p
+
+
+MODEL_PATH: Path = _resolve_model_path()
 
 _model: YOLO | None = None
 
@@ -41,9 +53,19 @@ def load_model() -> None:
             f"YOLOv8 weights not found at expected path: {MODEL_PATH}"
         )
 
-    logger.info("Loading YOLOv8 model from %s …", MODEL_PATH)
+    import torch as _torch
+    _device = "cuda" if _torch.cuda.is_available() else "cpu"
+    size_mb = MODEL_PATH.stat().st_size / 1024 / 1024
+    logger.info(
+        "Loading model: %s (%.1f MB) on device=%s (CUDA available: %s) …",
+        MODEL_PATH.name, size_mb, _device, _torch.cuda.is_available(),
+    )
     _model = YOLO(str(MODEL_PATH))
-    logger.info("Model loaded successfully from %s", MODEL_PATH)
+    class_names = list(_model.names.values()) if hasattr(_model, "names") else []
+    logger.info(
+        "Model loaded: %s — %d classes: %s",
+        MODEL_PATH.name, len(class_names), ", ".join(class_names),
+    )
 
 
 def get_model() -> YOLO:
@@ -69,14 +91,27 @@ def run_inference(frame: np.ndarray) -> list[Detection]:
             x1, y1, x2, y2 = box.xyxy[0].tolist()
             conf: float = float(box.conf[0])
             cls_id: int = int(box.cls[0])
+            cls_name = names.get(cls_id, str(cls_id))
             detections.append(
                 Detection(
                     bbox=[x1, y1, x2, y2],
                     confidence=round(conf, 4),
                     class_id=cls_id,
-                    class_name=names.get(cls_id, str(cls_id)),
+                    class_name=cls_name,
                 )
             )
+            logger.debug(
+                "Detection: %s conf=%.2f bbox=[%.0f,%.0f,%.0f,%.0f]",
+                cls_name, conf, x1, y1, x2, y2,
+            )
+
+    if detections:
+        counts: dict[str, int] = {}
+        for d in detections:
+            counts[d["class_name"]] = counts.get(d["class_name"], 0) + 1
+        logger.debug("Inference result: %s", ", ".join(f"{v} {k}" for k, v in counts.items()))
+    else:
+        logger.debug("Inference result: no detections")
 
     return detections
 
@@ -84,13 +119,13 @@ def run_inference(frame: np.ndarray) -> list[Detection]:
 def draw_annotations(
     frame: np.ndarray,
     detections: list[Detection],
-    settings: dict | None = None,
+    draw_settings: dict | None = None,
 ) -> np.ndarray:
-    if settings is None:
-        settings = {}
+    if draw_settings is None:
+        draw_settings = {}
 
-    draw_boxes  = settings.get("boundingBoxes", True)
-    draw_labels = settings.get("labels", True)
+    draw_boxes  = draw_settings.get("boundingBoxes", True)
+    draw_labels = draw_settings.get("labels", True)
     # skeleton / playerId / ballTrail require pose estimation and tracking — not yet implemented
 
     annotated = frame.copy()

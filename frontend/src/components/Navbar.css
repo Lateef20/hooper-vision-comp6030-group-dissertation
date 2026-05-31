@@ -69,29 +69,64 @@
   display: block;
 }
 
-.navbar-brand {
-  text-decoration: none;
+/* ── Hamburger button (hidden on desktop) ──────────────────── */
+.navbar-hamburger {
+  display: none;
+  flex-direction: column;
+  justify-content: center;
+  gap: 5px;
+  background: none;
+  border: none;
+  cursor: pointer;
+  padding: 0.5rem;
+  border-radius: 6px;
+  transition: background 0.15s;
 }
 
-@media (max-width: 600px) {
-  .navbar {
-    padding: 0 0.75rem;
-    height: 56px;
-  }
+.navbar-hamburger:hover { background: var(--bg-card); }
 
-  .navbar-logo-img {
-    height: 38px;
-  }
+.hamburger-bar {
+  display: block;
+  width: 22px;
+  height: 2px;
+  background: var(--text);
+  border-radius: 2px;
+  transition: transform 0.2s, opacity 0.2s;
+}
+
+.hamburger-bar.open:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+.hamburger-bar.open:nth-child(2) { opacity: 0; }
+.hamburger-bar.open:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+
+/* ── Mobile nav drawer ─────────────────────────────────────── */
+@media (max-width: 640px) {
+  .navbar { position: relative; }
+
+  .navbar-hamburger { display: flex; }
 
   .navbar-links {
-    gap: 0.1rem;
+    display: none;
+    position: absolute;
+    top: 64px;
+    left: 0;
+    right: 0;
+    flex-direction: column;
+    background: #0f172a;
+    border-bottom: 1px solid var(--border);
+    padding: 0.5rem;
+    z-index: 200;
+    gap: 0;
   }
 
-  .nav-label {
-    display: none;
-  }
+  .navbar-links.open { display: flex; }
+
+  .navbar-links li { width: 100%; }
 
   .nav-link {
-    padding: 0.5rem 0.6rem;
+    padding: 0.85rem 1rem;
+    font-size: 1rem;
+    border-radius: 8px;
+    width: 100%;
   }
 }
+

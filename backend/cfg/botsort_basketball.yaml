@@ -1,0 +1,16 @@
+# BoT-SORT config tuned for basketball tracking.
+# match_thresh is a MAX COST threshold on IoU distance (= 1 - IoU).
+# Higher value = more permissive matching (accepts lower IoU overlaps).
+# 0.75 → accepts matches where IoU > 0.25 (tighter than 0.90/0.10 — reduces bbox drift).
+tracker_type: botsort
+track_high_thresh: 0.30
+track_low_thresh: 0.05    
+new_track_thresh: 0.05     
+track_buffer: 150          
+match_thresh: 0.75
+fuse_score: false       
+gmc_method: none
+proximity_thresh: 0.5
+appearance_thresh: 0.25
+with_reid: true            # use built-in appearance features so IoU-ambiguous crossings don't flip IDs
+model: auto                # let ultralytics pick the default ReID backbone

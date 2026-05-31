@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import client from '../api/client'
+import { ShotBlock, ShotPagination } from '../components/ShotPieces'
 import './Replay.css'
+import './ShotFeedback.css'
 
 function loadOverrides() {
   try {
@@ -21,6 +23,9 @@ export default function Replay() {
   const [videoError, setVideoError] = useState(false)
   const [editingId, setEditingId] = useState(null)
   const [editValue, setEditValue] = useState('')
+  const [shotData, setShotData] = useState(null)
+  const [shotLoading, setShotLoading] = useState(false)
+  const [currentShotIndex, setCurrentShotIndex] = useState(0)
   const videoRef = useRef(null)
 
   const fetchSessions = async () => {
@@ -64,8 +69,26 @@ export default function Replay() {
   const handleSelect = (session) => {
     if (editingId) return
     setSelected(session)
-    // Pre-empt the video error state for sessions we already know are expired
     setVideoError(isExpired(session.expiresAt))
+    setCurrentShotIndex(0)
+    setShotData(null)
+    if (session.type === 'shot') {
+      setShotLoading(true)
+      client.get(`/shot/progress/${session.jobId}`)
+        .then(({ data }) => {
+          if (data.status === 'done') setShotData(data)
+        })
+        .catch(() => {})
+        .finally(() => setShotLoading(false))
+    }
+  }
+
+  const handleJump = (seconds) => {
+    const v = videoRef.current
+    if (!v) return
+    v.currentTime = seconds
+    v.pause()
+    window.scrollTo({ top: 0, behavior: 'smooth' })
   }
 
   const handleDelete = (jobId, e) => {
@@ -145,17 +168,19 @@ export default function Replay() {
             <div className="replay-empty">
               <span className="replay-empty-icon">📂</span>
               <p>No sessions yet.</p>
-              <p>Analyse a video on the Upload page to get started.</p>
+              <p>Analyse a video on the Upload or Shot Feedback page to get started.</p>
             </div>
           ) : (
             <ul className="replay-session-list">
-              {sessions.map((s) => (
+              {sessions.map((s) => {
+                const expiry = s.expiresAt ? formatExpiry(s.expiresAt) : null
+                return (
                 <li
                   key={s.jobId}
                   className={`replay-session-item ${selected?.jobId === s.jobId ? 'active' : ''} ${isExpired(s.expiresAt) ? 'expired' : ''}`}
                   onClick={() => handleSelect(s)}
                 >
-                  <span className="replay-session-icon">🎬</span>
+                  <span className="replay-session-icon">{s.type === 'shot' ? '🏀' : '🎬'}</span>
                   <div className="replay-session-info">
                     {editingId === s.jobId ? (
                       <input
@@ -180,12 +205,10 @@ export default function Replay() {
                       </span>
                     )}
                     <span className="replay-session-date">{formatDate(s.timestamp)}</span>
-                    {s.expiresAt && (() => {
-                      const exp = formatExpiry(s.expiresAt)
-                      return exp ? (
-                        <span className={`replay-session-expiry ${exp.cls}`}>{exp.label}</span>
-                      ) : null
-                    })()}
+                    <span className="replay-session-type-badge">{s.type === 'shot' ? 'Shot Analysis' : 'Video Analysis'}</span>
+                    {expiry && (
+                      <span className={`replay-session-expiry ${expiry.cls}`}>{expiry.label}</span>
+                    )}
                   </div>
                   <button
                     className="replay-session-delete"
@@ -195,7 +218,8 @@ export default function Replay() {
                     ×
                   </button>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
         </aside>
@@ -227,6 +251,31 @@ export default function Replay() {
                 <span className="replay-player-filename">{selected.filename}</span>
                 <span className="replay-player-date">{formatDate(selected.timestamp)}</span>
               </div>
+              {selected.type !== 'shot' && (() => {
+                const s = selected.settings || {}
+                const badges = []
+                if (selected.teamMode) {
+                  badges.push({ label: `Team Mode${selected.gameType ? ` · ${selected.gameType}` : ''}`, colour: 'orange' })
+                  if (selected.jerseyColourMode) badges.push({ label: 'Jersey Auto-Detect', colour: 'orange' })
+                }
+                if (selected.travelDetection) badges.push({ label: 'Double Dribble Detection', colour: 'purple' })
+                if (s.inferEveryFrame)         badges.push({ label: 'Full Accuracy', colour: 'blue' })
+                if (s.boundingBoxes === false)  badges.push({ label: 'No Bounding Boxes', colour: 'muted' })
+                if (s.labels === false)         badges.push({ label: 'No Labels', colour: 'muted' })
+                if (s.skeleton)                badges.push({ label: 'Skeleton', colour: 'blue' })
+                if (s.playerId)                badges.push({ label: 'Player ID', colour: 'blue' })
+                if (s.ballTrail)               badges.push({ label: 'Ball Trail', colour: 'blue' })
+                if (badges.length === 0) return null
+                return (
+                  <div className="replay-settings-strip">
+                    {badges.map(b => (
+                      <span key={b.label} className={`replay-settings-badge replay-settings-badge-${b.colour}`}>
+                        {b.label}
+                      </span>
+                    ))}
+                  </div>
+                )
+              })()}
               <video
                 ref={videoRef}
                 key={selected.jobId}
@@ -234,8 +283,44 @@ export default function Replay() {
                 controls
                 playsInline
                 onError={handleVideoError}
-                src={`${client.defaults.baseURL}/video/stream/${selected.jobId}`}
+                src={selected.type === 'shot'
+                  ? `${client.defaults.baseURL}/shot/stream/${selected.jobId}`
+                  : `${client.defaults.baseURL}/video/stream/${selected.jobId}`}
               />
+              {selected.type === 'shot' && (
+                <div className="replay-shot-cards">
+                  {shotLoading && (
+                    <p style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem 0' }}>
+                      Loading shot breakdown…
+                    </p>
+                  )}
+                  {!shotLoading && shotData?.shots?.length > 0 && (() => {
+                    const shots = shotData.shots
+                    const idx   = Math.min(currentShotIndex, shots.length - 1)
+                    return (
+                      <>
+                        {shots.length > 1 && (
+                          <ShotPagination
+                            shots={shots}
+                            currentIndex={idx}
+                            onSelect={setCurrentShotIndex}
+                          />
+                        )}
+                        <ShotBlock
+                          key={shots[idx].shot_index}
+                          shot={shots[idx]}
+                          onJump={handleJump}
+                        />
+                      </>
+                    )
+                  })()}
+                  {!shotLoading && shotData && shotData.shots?.length === 0 && (
+                    <p style={{ color: '#94a3b8', fontSize: '0.85rem', padding: '1rem 0' }}>
+                      No shots were detected in this clip.
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </main>

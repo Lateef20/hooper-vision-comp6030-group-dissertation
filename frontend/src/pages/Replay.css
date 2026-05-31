@@ -205,8 +205,7 @@
     border: 1px solid var(--border);
     border-radius: var(--radius);
     display: flex;
-    align-items: center;
-    justify-content: center;
+    align-items: stretch;
     overflow: hidden;
   }
 
@@ -218,6 +217,7 @@
     gap: 0.6rem;
     padding: 3rem 2rem;
     text-align: center;
+    flex: 1;
   }
 
   .replay-player-icon {
@@ -245,7 +245,6 @@
     display: flex;
     flex-direction: column;
     width: 100%;
-    height: 100%;
   }
 
   .replay-player-meta {
@@ -268,13 +267,65 @@
     color: var(--text-muted);
   }
 
+  .replay-settings-strip {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.4rem;
+    padding: 0.6rem 1rem;
+    border-bottom: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.015);
+  }
+
+  .replay-settings-badge {
+    font-size: 0.72rem;
+    font-weight: 500;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    border: 1px solid;
+  }
+
+  .replay-settings-badge-orange {
+    background: rgba(249, 115, 22, 0.12);
+    color: var(--orange);
+    border-color: rgba(249, 115, 22, 0.35);
+  }
+
+  .replay-settings-badge-purple {
+    background: rgba(168, 85, 247, 0.12);
+    color: #a855f7;
+    border-color: rgba(168, 85, 247, 0.35);
+  }
+
+  .replay-settings-badge-blue {
+    background: rgba(79, 142, 247, 0.12);
+    color: #4f8ef7;
+    border-color: rgba(79, 142, 247, 0.35);
+  }
+
+  .replay-settings-badge-muted {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text-muted);
+    border-color: var(--border);
+  }
+
   .replay-video {
     width: 100%;
-    flex: 1;
     display: block;
     background: #000;
     max-height: 480px;
     object-fit: contain;
+  }
+
+  .replay-session-type-badge {
+    font-size: 0.68rem;
+    color: var(--text-muted);
+    opacity: 0.75;
+  }
+
+  .replay-shot-cards {
+    padding: 1rem;
+    border-top: 1px solid var(--border);
+    overflow-y: auto;
   }
 
   /* Touch devices — delete button always visible (no hover state) */
@@ -306,4 +357,8 @@
     .replay-video {
       max-height: 260px;
     }
+  }
+
+  @media (max-width: 480px) {
+    .replay-settings-badge { font-size: 0.65rem; }
   }
