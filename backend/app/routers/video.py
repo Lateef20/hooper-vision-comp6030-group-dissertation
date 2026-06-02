@@ -516,7 +516,7 @@ async def refresh_seed_frame(job_id: str):
     valid_tids = {tid for tid, prof in profiles.items() if len(prof.crops) >= _MSC}
 
     new_idx = _pick(dets, expected, fw, fh, exclude_frames=seen,
-                    min_players=expected * 2, valid_track_ids=valid_tids)
+                    min_players=max(expected, expected + 1), valid_track_ids=valid_tids)
     if new_idx is None:
         new_idx = _pick(dets, expected, fw, fh, exclude_frames=seen,
                         valid_track_ids=valid_tids)
@@ -576,6 +576,19 @@ async def seed_teams(job_id: str, body: SeedTeamsBody):
         raise HTTPException(
             status_code=422,
             detail="At least one player must be assigned to Team A and one to Team B.",
+        )
+
+    from app.services.team_tracking.types import players_per_team as _ppt
+    _expected = _ppt(job["game_type"])
+    _count_a  = sum(1 for v in seed_choices.values() if v == "A")
+    _count_b  = sum(1 for v in seed_choices.values() if v == "B")
+    if _count_a > _expected or _count_b > _expected:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"{job['game_type']} expects exactly {_expected} seed(s) per team, "
+                f"got A={_count_a}, B={_count_b}."
+            ),
         )
 
     loop = asyncio.get_running_loop()

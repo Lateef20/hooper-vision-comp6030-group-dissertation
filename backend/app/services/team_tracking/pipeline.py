@@ -300,12 +300,15 @@ def run_team_mode_phase_1(
     )
 
     valid_tids = {tid for tid, prof in profiles.items() if len(prof.crops) >= _MIN_SEED_CROPS}
+    # Require one full team + at least one opponent (expected+1), not both full
+    # teams simultaneously (expected*2). For 5v5 the old threshold was 10 players
+    # visible in one frame — almost never achievable on amateur side-on footage.
     seed_frame_idx = pick_seed_frame(
         detections_by_frame,
         expected_players=expected,
         frame_width=frame_w,
         frame_height=frame_h,
-        min_players=expected * 2,
+        min_players=max(expected, expected + 1),
         valid_track_ids=valid_tids,
     )
     if seed_frame_idx is None:
@@ -316,6 +319,10 @@ def run_team_mode_phase_1(
             valid_track_ids=valid_tids,
         )
     if seed_frame_idx is None:
+        logger.warning(
+            "Phase 1 — no suitable seed frame found; falling back to frame 0. "
+            "Check that player detections exist in this video."
+        )
         seed_frame_idx = 0
 
     cap_seed = cv2.VideoCapture(video_path)

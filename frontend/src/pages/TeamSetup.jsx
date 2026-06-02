@@ -401,7 +401,7 @@ export default function TeamSetup({ jobId, onSubmit, onCancel }) {
             draggable={false}
           />
         )}
-        {players.map(p => {
+        {renderSize.w > 0 && players.map(p => {
           const cur = activeAssignments[String(p.track_id)] || ''
           const cls = playerClass(cur)
           const [x1, y1, x2, y2] = p.bbox
