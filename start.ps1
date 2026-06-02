@@ -1,9 +1,9 @@
-# Start Hooper Vision — backend + frontend in one command.
+# Start Hooper Vision -- backend + frontend in one command.
 # Run from the project root: .\start.ps1
 
 $Root = $PSScriptRoot
 
-# ── Detect LAN IP (fall back to localhost — mobile access just won't work) ──
+# Detect LAN IP (fall back to localhost if none found)
 $LocalIP = (
     Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
     Where-Object {
@@ -15,17 +15,17 @@ $LocalIP = (
 ).IPAddress
 
 if (-not $LocalIP) {
-    Write-Warning "Could not detect a LAN IP — starting in localhost-only mode."
+    Write-Warning "Could not detect a LAN IP -- starting in localhost-only mode."
     $LocalIP = 'localhost'
 }
 
-# ── Check prerequisites ────────────────────────────────────────────────────────
+# Check prerequisites
 $Python = "$Root\.venv\Scripts\python.exe"
 if (-not (Test-Path $Python)) {
     Write-Host ""
     Write-Host "  ERROR: .venv not found (expected: $Python)" -ForegroundColor Red
     Write-Host "  Run these commands first:" -ForegroundColor Yellow
-    Write-Host "    python -m venv .venv" -ForegroundColor Cyan
+    Write-Host "    py -3.12 -m venv .venv" -ForegroundColor Cyan
     Write-Host "    .\.venv\Scripts\Activate.ps1" -ForegroundColor Cyan
     Write-Host "    pip install -r backend\requirements.txt" -ForegroundColor Cyan
     Write-Host ""
@@ -40,11 +40,11 @@ if (-not (Test-Path "$Root\frontend\node_modules")) {
     exit 1
 }
 
-# ── Write .env.local so the frontend hits the right backend ───────────────────
+# Write .env.local so the frontend hits the right backend
 $EnvFile = "$Root\frontend\.env.local"
 "VITE_API_URL=http://${LocalIP}:8000" | Out-File -Encoding utf8 -FilePath $EnvFile
 
-# ── Print access URLs ──────────────────────────────────────────────────────────
+# Print access URLs
 Write-Host ""
 Write-Host "  Local:   http://localhost:5173" -ForegroundColor Green
 Write-Host "  Mobile:  http://${LocalIP}:5173" -ForegroundColor Yellow
@@ -53,34 +53,28 @@ Write-Host ""
 Write-Host "  Press Ctrl+C to stop." -ForegroundColor DarkGray
 Write-Host ""
 
-# ── Launch backend (venv python used directly — no PATH dependency) ───────────
+# Launch backend using venv python directly -- no PATH dependency
 $Backend = Start-Process -NoNewWindow -PassThru `
     -FilePath $Python `
     -ArgumentList "-m uvicorn app.main:app --reload --host 0.0.0.0 --port 8000" `
     -WorkingDirectory "$Root\backend"
 
-# ── Launch frontend ────────────────────────────────────────────────────────────
-# npm on Windows is npm.cmd — find it, or fall back to cmd.exe /c npm.
-$NpmPath = "$env:APPDATA\npm\npm.cmd"
-if (-not (Test-Path $NpmPath)) {
-    $NpmPath = (Get-Command npm -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
-}
-if (-not $NpmPath) {
+# Launch frontend (npm is a .cmd file so must run via cmd.exe)
+if (-not (Get-Command npm -ErrorAction SilentlyContinue)) {
     Write-Host "  ERROR: npm not found on PATH." -ForegroundColor Red
     exit 1
 }
 
 $Frontend = Start-Process -NoNewWindow -PassThru `
-    -FilePath $NpmPath `
-    -ArgumentList "run dev -- --host" `
+    -FilePath "cmd.exe" `
+    -ArgumentList "/c npm run dev -- --host" `
     -WorkingDirectory "$Root\frontend"
 
-# ── Wait until one exits (crash), then clean up both ─────────────────────────
+# Wait until one exits, then clean up both
 try {
     while (-not $Backend.HasExited -and -not $Frontend.HasExited) {
         Start-Sleep -Milliseconds 300
     }
-    # If we reach here a process crashed — report which one
     if ($Backend.HasExited -and $Backend.ExitCode -ne 0) {
         Write-Host "`n  Backend exited with code $($Backend.ExitCode)." -ForegroundColor Red
     }
@@ -89,18 +83,15 @@ try {
     }
 } finally {
     Write-Host "`nStopping servers..." -ForegroundColor DarkGray
-
     if ($null -ne $Backend) {
         try { taskkill /F /T /PID $Backend.Id 2>$null | Out-Null } catch {}
     }
     if ($null -ne $Frontend) {
         try { taskkill /F /T /PID $Frontend.Id 2>$null | Out-Null } catch {}
     }
-
     if (Test-Path $EnvFile) {
         Remove-Item $EnvFile -Force -ErrorAction SilentlyContinue
         Write-Host "Removed frontend/.env.local" -ForegroundColor DarkGray
     }
-
     Write-Host "Done." -ForegroundColor DarkGray
 }

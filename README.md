@@ -25,7 +25,7 @@ AI-powered basketball analysis. Upload a clip (or stream a webcam) and the backe
 
 | Requirement | Notes |
 |-------------|-------|
-| **Python 3.10 (exactly)** | TensorFlow 2.19 drives this constraint — it does not support 3.11+ on Windows with the CUDA stack used here. Use 3.10.x. |
+| **Python 3.12 (exactly)** | TensorFlow 2.19 and the CUDA stack used here require 3.12. Use 3.12.x. |
 | **CUDA GPU** | PyTorch is installed with CUDA 12.8. An NVIDIA GPU with CUDA support is expected. See [CPU-only](#cpu-only-machines) if you don't have one. |
 | **Node.js 20 LTS or later** | Must be installed system-wide. Download from [nodejs.org](https://nodejs.org). Installs `npm` alongside it. |
 | **Git** with SSH access to Kent GitLab | See step 1 |
@@ -54,7 +54,7 @@ cd comp6030-group-project
 
 Create the venv at the **project root** (not inside `backend/`):
 
-Make sure `python --version` (or `python3 --version`) reports **3.10.x** before running this. If you have multiple Python versions installed, use the explicit path (e.g. `py -3.10 -m venv .venv` on Windows).
+Make sure `python --version` (or `python3 --version`) reports **3.12.x** before running this. If you have multiple Python versions installed, use the explicit path (e.g. `py -3.12 -m venv .venv` on Windows).
 
 **Windows (PowerShell):**
 ```powershell
@@ -69,7 +69,7 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 
 **macOS / Linux / Git Bash:**
 ```bash
-python3.10 -m venv .venv
+python3.12 -m venv .venv
 source .venv/bin/activate
 ```
 
@@ -212,7 +212,7 @@ Without R2, processed videos are stored under `backend/replays/` and evicted aft
 ## Troubleshooting
 
 **`pip install` fails with TensorFlow errors or "no matching distribution"**
-You are likely not on Python 3.10. TensorFlow 2.19 does not support 3.11+ on Windows with this CUDA stack. Run `python --version` and switch to 3.10.x.
+You are likely not on Python 3.12. Run `python --version` and switch to 3.12.x.
 
 **CUDA out-of-memory on a low-VRAM GPU**  
 Shot-feedback runs a pose pass over the whole clip. On a 4 GB GPU, reduce the clip length or switch to the CPU-only torch wheels.
