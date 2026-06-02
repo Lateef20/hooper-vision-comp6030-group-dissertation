@@ -58,17 +58,37 @@ async def model_status() -> dict[str, str]:
 
 @router.get("/sessions")
 async def list_sessions():
-    """Return all completed jobs, newest first, for the Replay page."""
-    done = [
+    """Return all completed jobs (video + shot), newest first, for the Replay page."""
+    from app.routers.shot import _jobs as shot_jobs
+
+    video_done = [
         {
-            "jobId": job_id,
-            "filename": job["filename"],
-            "timestamp": job.get("timestamp", ""),
-            "expiresAt": job.get("expires_at"),
+            "jobId":           job_id,
+            "filename":        job["filename"],
+            "timestamp":       job.get("timestamp", ""),
+            "expiresAt":       job.get("expires_at"),
+            "type":            "video",
+            "teamMode":        job.get("team_mode", False),
+            "gameType":        job.get("game_type"),
+            "travelDetection": job.get("travel_detection", False),
         }
         for job_id, job in _jobs.items()
         if job["status"] == "done"
     ]
+
+    shot_done = [
+        {
+            "jobId":     job_id,
+            "filename":  job.get("filename", "shot"),
+            "timestamp": job.get("timestamp", ""),
+            "expiresAt": job.get("expires_at"),
+            "type":      "shot",
+        }
+        for job_id, job in shot_jobs.items()
+        if job["status"] == "done"
+    ]
+
+    done = video_done + shot_done
     done.sort(key=lambda s: s["timestamp"], reverse=True)
     return done
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import client from '../api/client'
-import { ShotBlock, ShotPagination } from '../components/ShotPieces'
+import { ShotBlock, ShotPagination, SummaryCard } from '../components/ShotPieces'
 import './Replay.css'
 import './ShotFeedback.css'
 
@@ -299,6 +299,7 @@ export default function Replay() {
                     const idx   = Math.min(currentShotIndex, shots.length - 1)
                     return (
                       <>
+                        {shotData.summary && <SummaryCard summary={shotData.summary} />}
                         {shots.length > 1 && (
                           <ShotPagination
                             shots={shots}

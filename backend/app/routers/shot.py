@@ -216,6 +216,7 @@ async def upload_shot(file: UploadFile = File(...)):
         "storage":      None,
         "expires_at":   None,
         "filename":     file.filename or "shot",
+        "timestamp":    datetime.now(timezone.utc).isoformat(),
         "shots":        [],
         "summary":      None,
         "frame":        0,
