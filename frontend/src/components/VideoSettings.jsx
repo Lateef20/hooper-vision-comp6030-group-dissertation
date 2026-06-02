@@ -12,13 +12,6 @@ const SETTINGS_CONFIG = [
     ],
   },
   {
-    group: 'Tracking',
-    items: [
-      { key: 'playerId',  label: 'Player ID',   description: 'Show persistent player ID across frames' },
-      { key: 'ballTrail', label: 'Ball Trail',   description: 'Show ball movement trail across recent frames' },
-    ],
-  },
-  {
     group: 'Performance',
     items: [
       {
@@ -40,10 +33,10 @@ function InfoTooltip({ text }) {
   )
 }
 
-function ToggleRow({ label, description, info, checked, onChange, disabled = false }) {
+function ToggleRow({ label, description, info, checked, onChange, disabled = false, sub = false }) {
   return (
     <div
-      className={`vs-row${disabled ? ' vs-row-disabled' : ''}`}
+      className={`vs-row${sub ? ' vs-row-sub' : ''}${disabled ? ' vs-row-disabled' : ''}`}
       onClick={() => !disabled && onChange(!checked)}
     >
       <div className="vs-row-text">
@@ -66,6 +59,7 @@ function ToggleRow({ label, description, info, checked, onChange, disabled = fal
   )
 }
 
+
 export default function VideoSettings({
   settings,
   onChange,
@@ -73,8 +67,6 @@ export default function VideoSettings({
   onTeamModeChange,
   gameType = '3v3',
   onGameTypeChange,
-  jerseyColourMode = false,
-  onJerseyColourModeChange,
   travelDetection = false,
   onTravelDetectionChange,
 }) {
@@ -116,12 +108,6 @@ export default function VideoSettings({
                 ))}
               </div>
 
-              <ToggleRow
-                label="Auto-detect teams by jersey colour"
-                description="Works best when teams wear clearly different colours"
-                checked={jerseyColourMode}
-                onChange={onJerseyColourModeChange}
-              />
             </>
           )}
 
@@ -159,7 +145,5 @@ export const defaultVideoSettings = {
   boundingBoxes:   true,
   skeleton:        true,
   labels:          true,
-  playerId:        false,
-  ballTrail:       false,
   inferEveryFrame: false,
 }

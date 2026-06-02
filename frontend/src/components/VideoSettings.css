@@ -91,6 +91,18 @@
     color: var(--text-muted);
   }
   
+  .vs-row-sub {
+    margin-left: 0.75rem;
+    padding-left: 0.85rem;
+    border-left: 2px solid var(--border, #333);
+    border-radius: 0 8px 8px 0;
+  }
+
+  .vs-row-sub .vs-row-label {
+    font-size: 0.82rem;
+    color: var(--text-muted);
+  }
+
   /* Toggle switch */
   .vs-toggle {
     flex-shrink: 0;
@@ -189,6 +201,7 @@
     cursor: not-allowed;
     pointer-events: none;
   }
+
 
   /* Game-type pill sub-row inside the settings panel */
   .vs-pills-row {

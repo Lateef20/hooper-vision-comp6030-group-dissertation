@@ -138,8 +138,8 @@ def _find_release_from_wrist(
     """
     wrist_idx = _L_WRIST if shooting_side == "left" else _R_WRIST
 
-    win_start = jump_frame if jump_frame is not None else shot_frame
-    win_end   = win_start + int(fps * 1.5)
+    win_start = jump_frame if jump_frame is not None else shot_frame - int(fps * 0.5)
+    win_end   = max(win_start + int(fps * 1.5), shot_frame + int(fps * 0.75))
 
     series: list[tuple[int, float]] = []
     for f in sorted(global_kps):
@@ -242,6 +242,8 @@ def _detect_shot_timing(
     for i, (f, _) in enumerate(hip_data):
         if stance_frame is not None and f < stance_frame:
             continue
+        if f > shot_frame:
+            break
         if vel[i] < -jump_thresh:
             jump_frame = f
             break

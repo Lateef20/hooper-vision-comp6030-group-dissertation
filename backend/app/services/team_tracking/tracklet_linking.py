@@ -33,7 +33,7 @@ from .types import _PLAYER_CLS, _SHOOT_CLS, TeamLabel, TrackDetection
 logger = logging.getLogger(__name__)
 
 # Maximum frame gap between two tracklets that can be linked. ~5 s @ 30 fps.
-MAX_LINK_GAP = 90
+MAX_LINK_GAP = 150
 
 # Minimum overlap of (velocity_extrapolated_position, orphan_start) vs
 # velocity-scaled radius — the orphan must start where the previous

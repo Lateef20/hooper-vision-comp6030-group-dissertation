@@ -1,70 +1,38 @@
-# HoopsAI
+# HoopsAI — Hooper Vision
 
-**COMP6030 Final Year Group Project — University of Kent**
-Team: Samuel Ametefe · Tobi · Lateef · Calvin
+**COMP6030 Final Year Group Project — University of Kent**  
+Team: Samuel · Tobi · Lateef · Calvin
 
-AI-powered basketball analysis. Upload a clip (or stream a webcam) and the
-backend detects every ball, player, basket, and shooting motion, fits a
-trajectory to each shot, runs full-frame pose estimation, and returns a
-frame-by-frame breakdown of release mechanics, timing, drift, ball spin, and
-more.
-
-App name in code / UI: **Hooper Vision**.
+AI-powered basketball analysis. Upload a clip (or stream a webcam) and the backend detects every ball, player, basket, and shooting motion, tracks teams across the whole game, fits a trajectory to each shot, runs full-frame pose estimation, and returns a frame-by-frame breakdown of release mechanics, timing, drift, ball spin, and more.
 
 ---
 
-## What's in the app
+## What's in Hooper Vision
 
-| Page         | Route        | What it does                                                                                           |
-|--------------|--------------|--------------------------------------------------------------------------------------------------------|
-| Menu         | `/`          | Landing page with links to each feature.                                                               |
-| Upload       | `/upload`    | Drop in a clip — backend runs YOLO + tracking, returns an annotated MP4. Cancel / progress / download. |
-| Shot Feedback| `/shot`      | Multi-shot biomechanics: arc, release angle, elbow, knee bend, follow-through, drift, ball spin, head stability, pocket consistency. Each metric is paired with an annotated frame you can click to scrub the video. |
-| Live View    | `/live`      | WebSocket camera stream (work-in-progress).                                                            |
-| Dashboard    | `/dashboard` | Stats overview (stub).                                                                                 |
-| Replay       | `/replay`    | Past sessions stored in `localStorage` — re-play any annotated clip the server still has.              |
-| Logs         | `/logs`      | Live server-log stream over WebSocket.                                                                 |
-
-Two feature branches are in flight on top of `main` and stay independent:
-* `feature/player-id-tracking` — jersey OCR + team classification
-* `feature/shot-feedback` — the shot biomechanics pipeline above
+| Page          | Route        | What it does |
+|---------------|--------------|--------------|
+| Menu          | `/`          | Landing page with links to each feature |
+| Upload        | `/upload`    | Drop in a clip, YOLO + tracking, annotated MP4, optional team scoring |
+| Shot Feedback | `/shot`      | Multi-shot biomechanics: arc, release angle, elbow, knee bend, follow-through, drift, ball spin, head stability, pocket consistency |
+| Live View     | `/live`      | WebSocket camera stream (work-in-progress) |
+| Dashboard     | `/dashboard` | Stats overview (stub) |
+| Replay        | `/replay`    | Re-play any annotated clip the server still holds |
+| Logs          | `/logs`      | Live server-log stream over WebSocket |
 
 ---
 
-## Tech stack
+## Prerequisites
 
-| Layer            | Stack                                                                  |
-|------------------|------------------------------------------------------------------------|
-| Backend          | FastAPI · Uvicorn · python-multipart · pydantic-settings               |
-| Computer vision  | Ultralytics YOLO · OpenCV · PyTorch · BoT-SORT / ByteTrack             |
-| Object storage   | Cloudflare R2 (optional — falls back to local disk)                    |
-| Frontend         | React 18 · Vite · React Router v6 · Axios · native MediaRecorder       |
-
----
-
-## Running the app
-
-After completing the setup below, start both servers in one go from the project root:
-
-**PowerShell (Windows):**
-```powershell
-.\start.ps1
-```
-
-**Git Bash / macOS / Linux:**
-```bash
-bash start.sh
-```
-
-* Backend → `http://localhost:8000` (Swagger UI at `/docs`)
-* Frontend → `http://localhost:5173`
-
-`Ctrl+C` stops both. If PowerShell blocks the script:
-`Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`.
+| Requirement | Notes |
+|-------------|-------|
+| **Python 3.10 (exactly)** | TensorFlow 2.19 drives this constraint — it does not support 3.11+ on Windows with the CUDA stack used here. Use 3.10.x. |
+| **CUDA GPU** | PyTorch is installed with CUDA 12.8. An NVIDIA GPU with CUDA support is expected. See [CPU-only](#cpu-only-machines) if you don't have one. |
+| **Node.js 20 LTS or later** | Must be installed system-wide. Download from [nodejs.org](https://nodejs.org). Installs `npm` alongside it. |
+| **Git** with SSH access to Kent GitLab | See step 1 |
 
 ---
 
-## Setup
+## Install
 
 ### 1. Clone
 
@@ -80,119 +48,183 @@ git clone git@git.cs.kent.ac.uk:lj327/comp6030-group-project.git
 cd comp6030-group-project
 ```
 
-### 2. Backend
+---
+
+### 2. Python virtual environment
+
+Create the venv at the **project root** (not inside `backend/`):
+
+Make sure `python --version` (or `python3 --version`) reports **3.10.x** before running this. If you have multiple Python versions installed, use the explicit path (e.g. `py -3.10 -m venv .venv` on Windows).
+
+**Windows (PowerShell):**
+```powershell
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
+```
+
+If PowerShell blocks script execution:
+```powershell
+Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+```
+
+**macOS / Linux / Git Bash:**
+```bash
+python3.10 -m venv .venv
+source .venv/bin/activate
+```
+
+---
+
+### 3. Install Python dependencies
 
 ```powershell
-# Windows
-python -m venv .venv
-.venv\Scripts\Activate.ps1
-pip install -r backend\requirements.txt
+pip install -r backend\requirements.txt   # Windows
 ```
-
 ```bash
-# macOS / Linux
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r backend/requirements.txt
+pip install -r backend/requirements.txt   # macOS / Linux
 ```
 
-The root URL `http://localhost:8000` is intentionally empty (it's an API). Use
-`/health` to confirm it's alive or `/docs` for the interactive Swagger UI.
+This installs PyTorch with **CUDA 12.8** support via PyPI's `cu128` index (declared in `requirements.txt`). Expect ~3 GB of downloads on a fresh machine.
 
-### 3. Environment
+The first time the app processes a shot-feedback video it will also auto-download `yolov8l-pose.pt` (~220 MB) from Ultralytics. This only happens once and is cached in `.venv`.
 
-Copy `backend/.env.example` → `backend/.env` and fill in the values shared with
-the team. **All R2 keys are optional** — without them, processed videos are
-stored on the local disk (and deleted on the next eviction sweep). See the
-*Cloudflare R2* section below if you're configuring it from scratch.
+#### CPU-only machines
 
-### 4. Frontend
+Replace the two `torch` / `torchvision` lines in `requirements.txt` with the CPU wheels before running `pip install`:
 
-You need Node 20+ (LTS).
+```
+torch==2.11.0
+torchvision==0.26.0
+```
+
+Performance will be significantly slower but the app will function.
+
+---
+
+### 4. Environment file
+
+```powershell
+copy backend\.env.example backend\.env   # Windows
+```
+```bash
+cp backend/.env.example backend/.env     # macOS / Linux
+```
+
+The app runs without filling in anything — R2 keys are optional and the defaults are fine for local dev. Fill in R2 credentials only if you want processed videos to be stored in Cloudflare (see [Cloudflare R2](#cloudflare-r2-optional)).
+
+---
+
+### 5. Frontend
 
 ```bash
 cd frontend
 npm install
 ```
 
-Then either `npm run dev` (or use the root `start.ps1` / `start.sh`).
+---
+
+### 6. Start the app
+
+From the **project root** with the venv active:
+
+**Windows (PowerShell):**
+```powershell
+.\start.ps1
+```
+
+**macOS / Linux / Git Bash:**
+```bash
+bash start.sh
+```
+
+The launcher:
+- Detects your local network IP and writes `frontend/.env.local` so the frontend can reach the backend from a phone on the same Wi-Fi
+- Starts Uvicorn on `0.0.0.0:8000`
+- Starts Vite on `0.0.0.0:5173`
+- Cleans up both processes and the env file on `Ctrl+C`
+
+| Access | URL |
+|--------|-----|
+| Local browser | `http://localhost:5173` |
+| Mobile (same Wi-Fi) | `http://<your-LAN-IP>:5173` — printed in the terminal |
+| Backend API docs | `http://localhost:8000/docs` |
+| Health check | `http://localhost:8000/health` |
+
+To start servers separately:
+
+```powershell
+# backend
+cd backend; uvicorn app.main:app --reload --port 8000
+
+# frontend (separate terminal, venv not needed)
+cd frontend; npm run dev
+```
+
+---
+
+## Models
+
+Model weights live in `backend/models/` and are committed to the repo — they're present after a normal `git clone`. Nothing extra to download except the pose model (auto-fetched on first use).
+
+| File | Used for |
+|------|----------|
+| `5class_model.pt` | Main upload pipeline + shot analysis (ACTIVE) |
+| `best.pt` | Live webcam WebSocket stream |
+| `yolov8l-pose.pt` | Pose estimation — auto-downloaded from Ultralytics on first use |
+
+To switch the active model without a code change, set `MODEL_FILENAME` in `backend/.env`.
 
 ---
 
 ## Backend tests
 
-Tests live in `backend/tests/` and use `pytest`. From `backend/`:
+Tests live in `backend/tests/` and use `pytest`. Run from the project root with the venv active:
 
 ```bash
-python -m pytest tests/ -q
+python -m pytest backend/tests/ -q
 ```
 
 With coverage:
 
 ```bash
-python -m pytest --cov=app --cov-report=term-missing tests/
-python -m pytest --cov=app --cov-report=html tests/   # → backend/htmlcov/index.html
-```
-
----
-
-## Project structure
-
-```
-comp6030-group-project/
-├── README.md
-├── CLAUDE.md                   # workflow rules + model / pipeline reference (not committed)
-├── start.ps1 / start.sh        # launchers for backend + frontend
-├── .venv/                      # single Python venv for the whole project
-├── backend/
-│   ├── requirements.txt
-│   ├── cfg/botsort_basketball.yaml
-│   ├── models/                 # YOLO weights (5class_model.pt, best.pt, …)
-│   ├── replays/                # persistent storage — annotated MP4s + per-metric JPEGs
-│   │                           # (created at runtime; also holds jobs.json / shot_jobs.json)
-│   ├── tests/
-│   └── app/
-│       ├── main.py             # FastAPI app, CORS, lifespan, logging
-│       ├── core/config.py      # pydantic-settings — env-driven config
-│       ├── routers/
-│       │   ├── video.py        # /video/*  upload + R2 + cancel + TTL
-│       │   ├── shot.py         # /shot/*   mirrors video.py + frame breakdown endpoint
-│       │   ├── stream.py       # /stream/ws  WebSocket live stream (WIP)
-│       │   └── logs.py         # /logs/ws    log stream over WebSocket
-│       └── services/
-│           ├── inference.py    # YOLO loader, resolves settings.model_filename
-│           ├── storage.py      # Cloudflare R2 wrapper (upload / delete)
-│           └── shot_analysis/  # split subpackage:
-│               ├── pipeline.py # analyse_shot orchestrator (Pass 1 + pose pass + Pass 2)
-│               ├── types.py    # dataclasses, TypedDicts, AnalysisCancelled, joint indices
-│               ├── pose.py     # pose pass, shooter selection, timing detection
-│               ├── metrics.py  # per-metric calc, arc fit, follow-through, pocket consistency
-│               └── render.py   # _RenderScale + draw helpers + per-metric annotations + frame extraction
-└── frontend/
-    └── src/
-        ├── App.jsx             # / /upload /shot /live /dashboard /replay /logs
-        ├── api/client.js
-        ├── components/         # Navbar, VideoSettings, TeamSetup
-        └── pages/              # Menu, Upload, ShotFeedback, LiveView, Replay, Dashboard, Logs
+python -m pytest backend/tests/ --cov=app --cov-report=term-missing
+python -m pytest backend/tests/ --cov=app --cov-report=html   # → backend/htmlcov/index.html
 ```
 
 ---
 
 ## Cloudflare R2 (optional)
 
-Without R2, processed videos live on the local disk under `backend/replays/`
-and get evicted after `VIDEO_TTL_DAYS` (default 7). To make them publicly
-streamable from anywhere:
+Without R2, processed videos are stored under `backend/replays/` and evicted after `VIDEO_TTL_DAYS` (default 7 days). To serve them from anywhere:
 
 1. Create a free Cloudflare account: <https://dash.cloudflare.com>
-2. R2 Object Storage → **Create bucket** (e.g. `hooper-vision`).
-3. On the bucket settings page, enable **Public access** (R2.dev subdomain) and copy the public URL (e.g. `https://pub-abc123.r2.dev`).
-4. R2 → **Manage R2 API tokens** → Create API token with Object Read & Write on your bucket. Copy the Account ID, Access Key ID, Secret Access Key.
+2. R2 Object Storage → **Create bucket** (e.g. `hooper-vision`)
+3. Bucket settings → enable **Public access** (R2.dev subdomain) — copy the public URL
+4. R2 → **Manage R2 API tokens** → create token with Object Read & Write — copy Account ID, Access Key ID, Secret Access Key
 5. Bucket → Settings → CORS policy:
    ```json
    [{"AllowedOrigins":["*"],"AllowedMethods":["GET"],"AllowedHeaders":["*"]}]
    ```
-6. Paste those four values into `backend/.env`. The app picks them up automatically — `storage.is_configured()` returns `True` and uploads start happening transparently.
+6. Paste the four values into `backend/.env` — the app picks them up automatically
+
+---
+
+## Troubleshooting
+
+**`pip install` fails with TensorFlow errors or "no matching distribution"**
+You are likely not on Python 3.10. TensorFlow 2.19 does not support 3.11+ on Windows with this CUDA stack. Run `python --version` and switch to 3.10.x.
+
+**CUDA out-of-memory on a low-VRAM GPU**  
+Shot-feedback runs a pose pass over the whole clip. On a 4 GB GPU, reduce the clip length or switch to the CPU-only torch wheels.
+
+**`start.ps1` exits immediately / can't detect IP**  
+Ensure you're connected to a network. Run `Get-NetIPAddress -AddressFamily IPv4` to check. You can also start the two servers manually (see above).
+
+**Frontend can't reach backend on mobile**  
+`start.ps1` / `start.sh` writes `frontend/.env.local` with your LAN IP. If you started servers manually, create that file yourself:
+```
+VITE_API_URL=http://<your-LAN-IP>:8000
+```
 
 ---
 
@@ -202,5 +234,3 @@ streamable from anywhere:
 git config --global user.name  "Your Name"
 git config --global user.email "your.email@kent.ac.uk"
 ```
-
-The repo lives on Kent GitLab; pushes use SSH (see step 1 of Setup).

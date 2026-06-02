@@ -100,18 +100,20 @@
 
 .ts-list {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-  gap: 0.6rem;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 0.5rem;
 }
 
 .ts-list-row {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 0.5rem;
   background: var(--bg-card);
   border: 1px solid var(--border);
   border-radius: 10px;
-  padding: 0.5rem 0.65rem;
+  padding: 0.4rem 0.6rem;
+  min-width: 0;       /* prevent row expanding beyond grid column */
+  overflow: hidden;
 }
 
 .ts-list-tag {
@@ -119,22 +121,123 @@
   font-weight: 700;
   color: var(--text-muted);
   flex-shrink: 0;
-  min-width: 38px;
+  min-width: 32px;
 }
 
 .ts-select {
   flex: 1;
+  min-width: 0;       /* allow select to shrink inside flex */
+  width: 0;           /* let flex-grow dictate width, not content */
   background: rgba(15, 23, 42, 0.55);
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 0.45rem 0.55rem;
-  font-size: 0.85rem;
-  min-height: 38px;
+  padding: 0.35rem 0.4rem;
+  font-size: 0.8rem;
+  min-height: 34px;
 }
 
 .ts-select-A { border-color: rgba(239, 68, 68, 0.55); color: #fca5a5; }
 .ts-select-B { border-color: rgba(96, 165, 250, 0.55); color: #93c5fd; }
+
+/* ── Player ID reference strip ──────────────────────────────────────── */
+
+.ts-player-ref {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+}
+
+.ts-player-ref-team {
+  flex: 1;
+  min-width: 0;
+  border: 1px solid var(--border, #333);
+  border-radius: 10px;
+  padding: 0.6rem 0.75rem;
+  background: rgba(255,255,255,0.02);
+}
+
+.ts-player-ref-team-A { border-color: rgba(239, 68, 68, 0.35); }
+.ts-player-ref-team-B { border-color: rgba(96, 165, 250, 0.35); }
+
+.ts-player-ref-label {
+  display: block;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  margin-bottom: 0.5rem;
+}
+
+.ts-player-ref-team-A .ts-player-ref-label { color: #fca5a5; }
+.ts-player-ref-team-B .ts-player-ref-label { color: #93c5fd; }
+
+.ts-player-ref-cards {
+  display: flex;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.ts-player-ref-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  width: 56px;
+}
+
+.ts-player-ref-thumb {
+  position: relative;
+  width: 56px;
+  height: 80px;          /* portrait — jersey crop */
+  border-radius: 6px;
+  overflow: hidden;
+  background: rgba(0,0,0,0.4);
+  border: 2px solid var(--border, #333);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: border-color 0.2s;
+}
+
+.ts-player-ref-done .ts-player-ref-thumb { border-color: #4ade80; }
+
+.ts-player-ref-thumb-clickable {
+  cursor: zoom-in;
+}
+.ts-player-ref-thumb-clickable:hover { border-color: #fff; }
+
+.ts-player-ref-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.ts-player-ref-empty {
+  font-size: 1.1rem;
+  color: var(--text-muted, #666);
+}
+
+.ts-player-ref-num {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+
+.ts-player-ref-done .ts-player-ref-num { color: #4ade80; }
+
+.ts-player-ref-check {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  font-size: 0.65rem;
+  font-weight: 700;
+  color: #4ade80;
+  background: rgba(0,0,0,0.7);
+  border-radius: 3px;
+  padding: 1px 3px;
+  line-height: 1.4;
+}
 
 .ts-empty {
   color: var(--text-muted);
@@ -142,6 +245,152 @@
   padding: 0.8rem;
   text-align: center;
 }
+
+/* ── Player-count indicator ─────────────────────────────────────────── */
+
+.ts-player-count {
+  font-size: 0.82rem;
+  margin: 0.3rem 0 0.5rem;
+}
+.ts-player-count-ok   { color: #4ade80; }
+.ts-player-count-warn { color: #fb923c; }
+
+.ts-frames-count {
+  font-size: 0.8rem;
+  color: #4ade80;
+  margin: 0.25rem 0 0;
+}
+
+.ts-ready-badge {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #4ade80;
+  background: rgba(74, 222, 128, 0.1);
+  border: 1px solid rgba(74, 222, 128, 0.4);
+  border-radius: 8px;
+  padding: 0.4rem 0.75rem;
+  margin: 0.25rem 0 0;
+}
+
+.ts-progress {
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  margin: 0.25rem 0 0;
+}
+
+/* ── Candidate thumbnail strip ──────────────────────────────────────── */
+
+.ts-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.ts-candidates-label {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.ts-candidates-strip {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  padding-bottom: 0.4rem;
+  /* always-visible scrollbar so the user knows they can scroll */
+  scrollbar-width: thin;
+  scrollbar-color: var(--border, #333) transparent;
+}
+
+.ts-candidates-strip::-webkit-scrollbar        { height: 5px; }
+.ts-candidates-strip::-webkit-scrollbar-track  { background: transparent; }
+.ts-candidates-strip::-webkit-scrollbar-thumb  { background: var(--border, #444); border-radius: 3px; }
+
+.ts-candidate-thumb {
+  position: relative;
+  flex: 0 0 110px;
+  width: 110px;
+  padding: 0;
+  border: 2px solid var(--border, #333);
+  border-radius: 8px;
+  overflow: hidden;
+  background: #000;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.1s;
+}
+
+.ts-candidate-thumb img {
+  display: block;
+  width: 100%;
+  height: 70px;
+  object-fit: cover;
+}
+
+.ts-candidate-thumb { cursor: pointer; }
+.ts-candidate-thumb:hover:not(.ts-candidate-disabled) { border-color: #888; transform: translateY(-1px); }
+.ts-candidate-disabled { opacity: 0.5; cursor: default; }
+
+.ts-candidate-active  { border-color: var(--orange, #f97316) !important; }
+.ts-candidate-labeled { border-color: #4ade80 !important; }
+.ts-candidate-partial { border-color: #facc15 !important; }   /* amber — in progress */
+
+.ts-candidate-count {
+  display: block;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  text-align: center;
+  padding: 0.2rem 0;
+  background: rgba(0,0,0,0.6);
+}
+
+.ts-candidate-check {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #4ade80;
+  background: rgba(0,0,0,0.65);
+  border-radius: 4px;
+  padding: 1px 4px;
+  line-height: 1.4;
+}
+
+.ts-candidate-partial-badge {
+  position: absolute;
+  top: 3px;
+  left: 4px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #facc15;
+  background: rgba(0,0,0,0.65);
+  border-radius: 4px;
+  padding: 1px 4px;
+  line-height: 1.4;
+}
+
+.ts-candidate-remove {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 4px;
+  background: rgba(239, 68, 68, 0.8);
+  color: #fff;
+  font-size: 0.7rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.15s;
+}
+
+.ts-candidate-thumb:hover .ts-candidate-remove { opacity: 1; }
 
 /* ── Actions ────────────────────────────────────────────────────────── */
 
@@ -179,3 +428,59 @@
   .ts-list { grid-template-columns: 1fr; }
   .ts-actions .btn { width: 100%; }
 }
+
+/* ── Lightbox ───────────────────────────────────────────────── */
+
+.ts-lightbox {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.82);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 1000;
+  cursor: pointer;
+}
+
+.ts-lightbox-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.75rem;
+  cursor: default;
+  max-width: min(320px, 90vw);
+}
+
+.ts-lightbox-img {
+  width: 100%;
+  border-radius: 10px;
+  object-fit: contain;
+  box-shadow: 0 8px 40px rgba(0,0,0,0.6);
+}
+
+.ts-lightbox-label {
+  font-size: 1rem;
+  font-weight: 700;
+  color: #fff;
+  margin: 0;
+}
+
+.ts-lightbox-close {
+  position: absolute;
+  top: -14px;
+  right: -14px;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: rgba(255,255,255,0.15);
+  border: 1px solid rgba(255,255,255,0.3);
+  color: #fff;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.ts-lightbox-close:hover { background: rgba(255,255,255,0.28); }

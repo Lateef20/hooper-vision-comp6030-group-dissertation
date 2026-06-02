@@ -96,6 +96,9 @@ def pick_seed_frame(
     expected_players: int,
     frame_width: int | None = None,
     frame_height: int | None = None,
+    min_players: int | None = None,
+    valid_track_ids: set[int] | None = None,
+    exclude_frames: set[int] | None = None,
 ) -> int | None:
     """Pick the best frame to ask the user to seed from using a multi-factor quality heuristic."""
     if not detections_by_frame:
@@ -106,9 +109,16 @@ def pick_seed_frame(
     target = expected_players * 2
 
     for fi in sorted(detections_by_frame):
+        if exclude_frames and fi in exclude_frames:
+            continue
+
         # Gather player detections with valid track_id >= 0
         players = [d for d in detections_by_frame[fi] if d.cls_id == _PLAYER_CLS and d.track_id >= 0]
-        
+
+        # Optionally restrict to tracks we have enough crops for
+        if valid_track_ids is not None:
+            players = [p for p in players if p.track_id in valid_track_ids]
+
         # Dedup by track_id
         seen_tids = set()
         unique_players = []
@@ -119,6 +129,10 @@ def pick_seed_frame(
         players = unique_players
         n = len(players)
         if n == 0:
+            continue
+
+        # Skip frames that don't meet the minimum player requirement
+        if min_players is not None and n < min_players:
             continue
 
         # 1. Base Score (rewards target player count, penalizes extra detections slightly)
@@ -168,6 +182,78 @@ def pick_seed_frame(
             best_frame = fi
 
     return best_frame
+
+
+def pick_top_n_seed_frames(
+    detections_by_frame: dict[int, list[TrackDetection]],
+    expected_players: int,
+    n: int = 10,
+    frame_width: int | None = None,
+    frame_height: int | None = None,
+    valid_track_ids: set[int] | None = None,
+) -> list[int]:
+    """Return up to N temporally-diverse high-quality frame indices for the candidates strip.
+
+    The video is divided into N equal segments; the best-scoring frame from each
+    segment is returned. This ensures the user sees coverage across the whole clip
+    rather than N frames clustered at the start.
+    """
+    if not detections_by_frame:
+        return []
+
+    all_frames = sorted(detections_by_frame)
+    total = len(all_frames)
+    segments = min(n, total)
+    seg_size = max(1, total // segments)
+
+    target = expected_players * 2
+    result: list[int] = []
+
+    for seg_idx in range(segments):
+        seg_start = seg_idx * seg_size
+        seg_end   = seg_start + seg_size if seg_idx < segments - 1 else total
+        seg_frames = all_frames[seg_start:seg_end]
+
+        best_score: float = -99999.0
+        best_fi: int | None = None
+
+        for fi in seg_frames:
+            players = [d for d in detections_by_frame[fi] if d.cls_id == _PLAYER_CLS and d.track_id >= 0]
+            if valid_track_ids is not None:
+                players = [p for p in players if p.track_id in valid_track_ids]
+
+            seen: set[int] = set()
+            unique: list = []
+            for p in players:
+                if p.track_id not in seen:
+                    seen.add(p.track_id)
+                    unique.append(p)
+            players = unique
+            npl = len(players)
+            if npl == 0:
+                continue
+
+            base = float(npl) if npl <= target else float(target - 0.25 * (npl - target))
+            avg_h = sum(p.bbox[3] - p.bbox[1] for p in players) / npl
+            score = base + avg_h * 0.002 + sum(p.conf for p in players) / npl * 0.5
+
+            if frame_width and frame_height:
+                mx, my = 15.0, 15.0
+                clipped = sum(
+                    1 for p in players
+                    if p.bbox[0] < mx or p.bbox[1] < my
+                    or p.bbox[2] > frame_width - mx or p.bbox[3] > frame_height - my
+                )
+                score -= 0.5 * clipped
+
+            if score > best_score:
+                best_score = score
+                best_fi = fi
+
+        if best_fi is not None:
+            result.append(best_fi)
+
+    return result
 
 
 def annotate_seed_bboxes(

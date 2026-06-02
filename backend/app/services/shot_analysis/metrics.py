@@ -154,6 +154,7 @@ def _detect_follow_through(
     shoulder_idx = _L_SHOULDER if shooting_side == "left" else _R_SHOULDER
 
     win_start = jump_frame if jump_frame is not None else release_frame - int(0.5 * fps)
+    win_start = max(win_start, release_frame - int(fps * 0.5))
     win_start = max(0, win_start)
     win_end   = release_frame + int(1.5 * fps)
     frames_in_win = sorted(f for f in global_kps if win_start <= f <= win_end)

@@ -22,7 +22,6 @@ from .assignment import (
     annotate_seed_bboxes,
     assign_all_tracks_offline,
     assign_teams,
-    auto_assign_by_jersey_colour,
     build_seed_exemplars,
     pick_seed_frame,
 )
@@ -62,6 +61,11 @@ PHASE_1_SCAN_FRAMES: int | None = None
 _PHASE1_CROPS_SAMPLE_N = 10
 # Max crops to keep per track before computing exemplars.
 _PHASE1_MAX_CROPS_PER_TRACK = 64
+# Minimum crop samples a track must have to appear in the seed frame.
+# Crops are sampled every 10 frames for detections with bbox_height ≥60px.
+# 2 crops ≈ player visible for ~20 frames (0.7 s at 30 fps).
+# Kept low to reduce sensitivity to minor tracking differences between runs.
+_MIN_SEED_CROPS = 2
 
 # Module-level slot for the currently-attached per-job FileHandler.
 _ACTIVE_LOG_HANDLER: logging.FileHandler | None = None
@@ -114,9 +118,6 @@ class TeamModePhase1Result:
     seed_players:      list[SeedPlayer]
     profiles_blob:     bytes          # pickled profile dict carried via the job dict
     detections_blob:   bytes          # pickled per-frame detections for Phase 2 reuse
-    # Jersey colour auto-assign results (only set when jersey_colour_mode=True)
-    auto_seed_choices:  dict[int, "TeamLabel | None"] | None = None
-    auto_confidence:    float = 0.0
 
 
 @dataclass
@@ -217,6 +218,12 @@ def _run_ball_refinement(
 
     del v2
     gc.collect()
+    try:
+        import torch as _torch
+        if _torch.cuda.is_available():
+            _torch.cuda.empty_cache()
+    except Exception:
+        pass
     logger.info(
         "Ball refinement — v2 scan: %d ball detections across %d frames",
         ball_count, fi,
@@ -231,7 +238,6 @@ def run_team_mode_phase_1(
     video_path: str,
     seed_dir: Path,
     game_type: GameType,
-    jersey_colour_mode: bool = False,
     on_progress: Callable[[int, int], None] | None = None,
     on_cancel_check: Callable[[], bool] | None = None,
 ) -> TeamModePhase1Result:
@@ -293,12 +299,22 @@ def run_team_mode_phase_1(
         total_frames, len(profiles), total_crops,
     )
 
+    valid_tids = {tid for tid, prof in profiles.items() if len(prof.crops) >= _MIN_SEED_CROPS}
     seed_frame_idx = pick_seed_frame(
         detections_by_frame,
         expected_players=expected,
         frame_width=frame_w,
         frame_height=frame_h,
+        min_players=expected * 2,
+        valid_track_ids=valid_tids,
     )
+    if seed_frame_idx is None:
+        # fallback: drop min_players constraint but keep valid_track_ids
+        seed_frame_idx = pick_seed_frame(
+            detections_by_frame, expected_players=expected,
+            frame_width=frame_w, frame_height=frame_h,
+            valid_track_ids=valid_tids,
+        )
     if seed_frame_idx is None:
         seed_frame_idx = 0
 
@@ -313,11 +329,13 @@ def run_team_mode_phase_1(
     cv2.imwrite(str(seed_path), seed_frame, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
     logger.info("Phase 1 — picked seed frame %d, wrote %s", seed_frame_idx, seed_path.name)
 
-    annotate_seed_bboxes(profiles, detections_by_frame[seed_frame_idx])
+    annotate_seed_bboxes(profiles, detections_by_frame.get(seed_frame_idx, []))
 
     seed_candidates: list[tuple[SeedPlayer, int]] = []
     for tid, prof in profiles.items():
         if not prof.visible_in_seed_frame or prof.seed_bbox is None:
+            continue
+        if len(prof.crops) < _MIN_SEED_CROPS:   # skip ghost / brief false-positive tracks
             continue
         x1, y1, x2, y2 = prof.seed_bbox
         h, w = seed_frame.shape[:2]
@@ -349,21 +367,6 @@ def run_team_mode_phase_1(
 
     seed_players.sort(key=lambda p: p.bbox[0])
 
-    auto_seed_choices: dict[int, "TeamLabel | None"] | None = None
-    auto_confidence = 0.0
-    if jersey_colour_mode:
-        auto_seed_choices, auto_confidence = auto_assign_by_jersey_colour(profiles)
-        if auto_seed_choices is not None:
-            logger.info(
-                "Phase 1 — auto-assign succeeded (confidence=%.2f), bypassing manual seed step",
-                auto_confidence,
-            )
-        else:
-            logger.info(
-                "Phase 1 — auto-assign confidence %.2f too low, falling back to manual seeding",
-                auto_confidence,
-            )
-
     for prof in profiles.values():
         prof.crops = []
 
@@ -373,8 +376,6 @@ def run_team_mode_phase_1(
         seed_players=seed_players,
         profiles_blob=pickle.dumps(profiles),
         detections_blob=pickle.dumps(detections_by_frame),
-        auto_seed_choices=auto_seed_choices,
-        auto_confidence=auto_confidence,
     )
 
 
@@ -542,6 +543,7 @@ def run_team_mode_phase_2(
     events, stats, possession_by_frame, static_ball_centres, shot_attempts = attribute_shots_and_makes(
         detections_by_frame, seq_assignments,
     )
+
     final_score = running_score_at(events, frame=max(detections_by_frame, default=0))
     logger.info(
         "Scoring complete — %d events, final %s. Attribution breakdown: %s",
@@ -624,3 +626,58 @@ def run_team_mode_phase_2(
         crop_id_map=crop_id_map,
         shot_attempts=shot_attempts,
     )
+
+
+# ── Seed frame extraction helper (used by refresh endpoint) ────────────────────
+
+def render_seed_frame(
+    profiles: dict,           # kept for API compatibility, not used for filtering
+    detections_by_frame: dict,
+    video_path: str,
+    seed_dir: Path,
+    frame_idx: int,
+) -> tuple[Path, list[SeedPlayer]]:
+    """Render a seed frame for a user-selected frame using direct detections.
+
+    Bypasses profile/crop filtering — when the user picks a frame from thumbnails
+    they can see what's in it and assign/skip as needed.
+    """
+    # Collect all unique player detections in this frame (no conf or crop filter)
+    seen_tids: set[int] = set()
+    unique_dets: list = []
+    for d in detections_by_frame.get(frame_idx, []):
+        if d.cls_id not in (_PLAYER_CLS, _SHOOT_CLS):
+            continue
+        if d.track_id < 0 or d.track_id in seen_tids:
+            continue
+        seen_tids.add(d.track_id)
+        unique_dets.append(d)
+
+    cap = cv2.VideoCapture(video_path)
+    cap.set(cv2.CAP_PROP_POS_FRAMES, frame_idx)
+    ret, frame = cap.read()
+    cap.release()
+    if not ret or frame is None:
+        raise RuntimeError(f"Could not read frame {frame_idx} from {video_path}")
+
+    seed_path = seed_dir / "seed_frame.jpg"
+    cv2.imwrite(str(seed_path), frame, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+
+    h, w = frame.shape[:2]
+    seed_players: list[SeedPlayer] = []
+    for d in unique_dets:
+        x1, y1, x2, y2 = d.bbox
+        x1i, y1i = max(0, int(x1)), max(0, int(y1))
+        x2i, y2i = min(w, int(x2)), min(h, int(y2))
+        if x2i <= x1i or y2i <= y1i:
+            continue
+        crop = frame[y1i:y2i, x1i:x2i]
+        crop_path = seed_dir / f"player_{d.track_id}.jpg"
+        cv2.imwrite(str(crop_path), crop, [int(cv2.IMWRITE_JPEG_QUALITY), 85])
+        seed_players.append(SeedPlayer(
+            track_id=d.track_id, bbox=d.bbox, crop_path=str(crop_path),
+        ))
+
+    seed_players.sort(key=lambda p: p.bbox[0])
+    logger.info("render_seed_frame: frame=%d → %d players", frame_idx, len(seed_players))
+    return seed_path, seed_players

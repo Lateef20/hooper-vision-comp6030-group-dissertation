@@ -134,6 +134,13 @@ body {
   transform: scale(0.97);
 }
 
+.btn:disabled, .btn[disabled] {
+  opacity: 0.38;
+  cursor: not-allowed;
+  transform: none;
+  pointer-events: none;
+}
+
 .btn-primary {
   background: var(--orange);
   color: #fff;

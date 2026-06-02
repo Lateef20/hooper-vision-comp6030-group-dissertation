@@ -6,6 +6,7 @@ interpolation, and the scored-video rewrite pass. No tracking logic lives here.
 from __future__ import annotations
 
 import logging
+import os
 from collections.abc import Callable
 from pathlib import Path
 
@@ -36,6 +37,9 @@ _BALL_INTERP_MAX_GAP = 30
 # Scoreboard possession carry-forward: hold last known possession for this many
 # frames before showing "—". ~2 s at 30 fps.
 _POSS_HOLD_FRAMES = 60
+
+# How long (seconds) the 2PT / 3PT flash banner stays on screen after a score.
+_SCORE_FLASH_SECS = 2.5
 
 # Team colours in BGR
 _COLOUR_A:       tuple[int, int, int] = (60, 90, 240)    # red-orange
@@ -212,6 +216,44 @@ def _count_gaps(
     return gaps
 
 
+def _draw_score_flash(
+    frame: np.ndarray,
+    team: "TeamLabel | None",
+    points: int,
+    width: int,
+    height: int,
+    alpha: float = 1.0,
+) -> None:
+    """Draw a fading '2PT!' or '3PT!' banner after a basket is scored."""
+    label = f"{points}PT!"
+    colour = _team_colour(team)
+    scale = max(0.8, min(width, height) / 720)
+    font = cv2.FONT_HERSHEY_DUPLEX
+    thickness = max(2, int(3 * scale))
+    font_scale = 2.5 * scale
+
+    (text_w, text_h), baseline = cv2.getTextSize(label, font, font_scale, thickness)
+    cx = width // 2
+    cy = height // 4
+    x = cx - text_w // 2
+    y = cy + text_h // 2
+    pad = int(16 * scale)
+    bx1, by1 = x - pad, y - text_h - pad
+    bx2, by2 = x + text_w + pad, y + baseline + pad
+
+    # Semi-transparent dark background
+    bg_alpha = 0.72 * alpha
+    overlay = frame.copy()
+    cv2.rectangle(overlay, (bx1, by1), (bx2, by2), (15, 15, 15), -1)
+    cv2.addWeighted(overlay, bg_alpha, frame, 1.0 - bg_alpha, 0, frame)
+
+    # Coloured border + text
+    cv2.rectangle(frame, (bx1, by1), (bx2, by2), colour, max(1, int(2 * scale)))
+    # Faded text colour
+    faded = tuple(int(c * alpha) for c in colour)
+    cv2.putText(frame, label, (x, y), font, font_scale, faded, thickness, cv2.LINE_AA)
+
+
 def _rewrite_with_scoreboard(
     in_path: str,
     events: list[ScoreEvent],
@@ -248,6 +290,15 @@ def _rewrite_with_scoreboard(
     poss_identity: "int | None" = None
     poss_last_update = -_POSS_HOLD_FRAMES - 1
 
+    # Pre-build flash lookup: frame_idx -> (team, points, event_frame)
+    # Used to show the 2PT/3PT banner for _SCORE_FLASH_SECS after each basket.
+    flash_duration = max(1, int(fps * _SCORE_FLASH_SECS))
+    flash_lookup: dict[int, tuple] = {}
+    for e in events:
+        for flash_fi in range(e.frame, min(e.frame + flash_duration, total)):
+            if flash_fi not in flash_lookup:
+                flash_lookup[flash_fi] = (e.team, e.points, e.frame)
+
     fi = 0
     try:
         while True:
@@ -276,6 +327,13 @@ def _rewrite_with_scoreboard(
                         max(1, thick - 1), cv2.LINE_AA,
                     )
 
+            # 2PT / 3PT flash banner
+            if fi in flash_lookup:
+                flash_team, flash_pts, event_frame = flash_lookup[fi]
+                elapsed = fi - event_frame
+                alpha = max(0.0, 1.0 - elapsed / flash_duration)
+                _draw_score_flash(frame, flash_team, flash_pts, width, height, alpha)
+
             _draw_scoreboard(frame, a, b, width, height, poss_team, poss_identity)
             writer.write(frame)
             fi += 1
@@ -286,8 +344,7 @@ def _rewrite_with_scoreboard(
         writer.release()
 
     try:
-        Path(in_path).unlink(missing_ok=True)
-        Path(tmp_path).rename(in_path)
+        os.replace(str(tmp_path), str(in_path))
     except OSError:
         logger.exception("Failed to swap scored video into place")
 

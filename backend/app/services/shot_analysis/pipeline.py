@@ -100,7 +100,7 @@ def _shot_to_stats(
             "jump_to_release_ms": {
                 "value":  tm.jump_to_release_ms(),
                 "status": tm.derived_status(tm.jump_status, tm.release_status),
-                "frame":  tm.jump_frame,
+                "frame":  tm.release_frame,
             },
             "release_frame": {
                 "value":  tm.release_frame,

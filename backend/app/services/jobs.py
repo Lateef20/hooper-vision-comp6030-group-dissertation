@@ -47,10 +47,8 @@ def open_video_writer(
     height: int,
 ) -> cv2.VideoWriter:
     """Return an opened VideoWriter. Tries avc1 (H.264) first; falls back to
-    mp4v (MPEG-4) when avc1 fails to open — common on Windows when the
-    OpenH264 FFmpeg plugin is missing or the wrong version.
-
-    Both codecs produce MP4s that play in all modern browsers.
+    mp4v when avc1 fails — common on Windows without the OpenH264 plugin.
+    mp4v output is re-encoded to H.264 by faststart_video() afterwards.
     """
     for codec in ("avc1", "mp4v"):
         fourcc = cv2.VideoWriter_fourcc(*codec)
@@ -79,37 +77,57 @@ def _find_ffmpeg() -> str | None:
 
 
 def faststart_video(path: str) -> None:
-    """Run 'ffmpeg -movflags faststart' to move the MP4 moov atom to the start
-    of the file. This lets browsers begin playing immediately without having to
-    download and seek to the end of the file first (fixes buffering).
+    """Re-encode to H.264 + faststart for browser playback, with fallback.
 
-    Uses the system ffmpeg if available, otherwise falls back to the binary
-    bundled with imageio-ffmpeg. Silently skips if neither is found.
-    The original file is replaced in place; if ffmpeg fails, the original
-    is kept unchanged.
+    Primary: re-encodes to H.264 (libx264) via ffmpeg so Chrome/Firefox/Safari
+    can play the video — OpenCV falls back to mp4v on Windows which browsers
+    do not support for inline playback.
+
+    Fallback: if libx264 is unavailable, applies faststart-only (-c copy) which
+    at least moves the moov atom to the front.
+
+    Uses os.replace for an atomic rename on Windows — no pre-delete window where
+    both files can vanish simultaneously. The original is preserved if ffmpeg fails.
     """
     ffmpeg = _find_ffmpeg()
     if not ffmpeg:
         logger.debug("ffmpeg not found — skipping faststart for %s", path)
         return
-    tmp = path + ".faststart.mp4"
+
+    tmp = path + ".h264.mp4"
     try:
+        # Primary: H.264 re-encode for browser compatibility
         result = subprocess.run(
-            [ffmpeg, "-y", "-i", path, "-c", "copy", "-movflags", "faststart", tmp],
+            [ffmpeg, "-y", "-i", path,
+             "-c:v", "libx264", "-preset", "fast", "-crf", "23",
+             "-pix_fmt", "yuv420p", "-profile:v", "main", "-level:v", "4.0",
+             "-c:a", "copy", "-movflags", "faststart", tmp],
             capture_output=True,
-            timeout=300,
+            timeout=600,
         )
+        if result.returncode != 0:
+            # libx264 not available — fall back to faststart-only (keeps mp4v)
+            logger.debug(
+                "libx264 unavailable for %s — falling back to faststart copy", Path(path).name
+            )
+            Path(tmp).unlink(missing_ok=True)
+            tmp = path + ".faststart.mp4"
+            result = subprocess.run(
+                [ffmpeg, "-y", "-i", path, "-c", "copy", "-movflags", "faststart", tmp],
+                capture_output=True,
+                timeout=300,
+            )
+
         if result.returncode == 0 and Path(tmp).exists():
-            Path(path).unlink()
-            Path(tmp).rename(path)
-            logger.info("faststart applied to %s", Path(path).name)
+            os.replace(tmp, path)   # atomic on Windows — no pre-delete needed
+            logger.info("faststart/encode applied to %s", Path(path).name)
         else:
             logger.warning(
-                "ffmpeg faststart failed for %s (rc=%d): %s",
-                path, result.returncode, result.stderr.decode(errors="replace")[-200:],
+                "ffmpeg failed for %s (rc=%d): %s",
+                path, result.returncode, result.stderr.decode(errors="replace")[-300:],
             )
     except Exception as exc:
-        logger.warning("ffmpeg faststart error for %s: %s", path, exc)
+        logger.warning("faststart_video error for %s: %s", path, exc)
     finally:
         try:
             Path(tmp).unlink(missing_ok=True)

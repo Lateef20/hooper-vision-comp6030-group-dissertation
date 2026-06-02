@@ -160,6 +160,20 @@ def iter_tracked_frames(
     if hasattr(model, "predictor") and model.predictor is not None:
         model.predictor = None
 
+    # Set deterministic seeds so ReID embedding computation produces identical
+    # results across runs. Without this, GPU floating-point non-determinism in
+    # the ReID model causes different track assignments on successive uploads of
+    # the same video, leading to some players disappearing between runs.
+    try:
+        import torch as _torch
+        _torch.manual_seed(0)
+        if _torch.cuda.is_available():
+            _torch.cuda.manual_seed_all(0)
+        _torch.backends.cudnn.deterministic = True
+        _torch.backends.cudnn.benchmark = False
+    except Exception:
+        pass
+
     cfg = _tracker_cfg()
     fi = 0
     try:
