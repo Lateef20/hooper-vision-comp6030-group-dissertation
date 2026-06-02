@@ -75,8 +75,6 @@ _MAKE_PAIR_WINDOW     = 150
 _SHOT_WINDOW_FRAMES  = 180    # fallback render/search window when timing data is absent
 _FALLBACK_SHOT_SECS  = 0.30   # how far before ball apex to place a fallback shot
 _FALLBACK_CUTOFF_PCT = 0.80   # ignore last 20% of clip (post-rebound noise)
-_BASKET_PAD_X_RATIO  = 0.75   # horizontal bbox padding for proximity make detection
-_BASKET_PAD_Y_RATIO  = 1.00   # vertical bbox padding
 
 
 def _shot_to_stats(
@@ -315,47 +313,6 @@ def _apply_fallback_shots(
             fallback_frame, frames_read,
         )
 
-
-def _apply_proximity_makes(
-    shots: list[_ShotEvent], basket_bbox: list[float] | None,
-    ball_pos: list[_BallPos], basket_cd: int,
-) -> None:
-    """Geometric make detection: mark a shot as 'make' when the ball crosses the basket bbox.
-
-    BIB class fires reliably on NBA footage but not always on amateur clips.
-    Ball and basket classes are both near-perfect (mAP50 0.85–0.99) so the
-    geometric fallback is reliable when BIB doesn't fire.
-    """
-    if basket_bbox is None or not shots:
-        return
-    bx1, by1, bx2, by2 = basket_bbox
-    bw, bh = bx2 - bx1, by2 - by1
-    pad_x = bw * _BASKET_PAD_X_RATIO
-    pad_y = bh * _BASKET_PAD_Y_RATIO
-    ball_by_frame = {p.frame: p for p in ball_pos}
-    last_make_frame = -basket_cd
-    for shot in shots:
-        if shot.outcome == "make":
-            last_make_frame = shot.make_frame or shot.frame
-            continue
-        for fi in range(shot.frame, shot.frame + _MAKE_PAIR_WINDOW):
-            if fi - last_make_frame < basket_cd:
-                continue
-            bp = ball_by_frame.get(fi)
-            if bp is None:
-                continue
-            if (bx1 - pad_x <= bp.cx <= bx2 + pad_x and
-                    by1 - pad_y <= bp.cy <= by2 + pad_y):
-                shot.outcome = "make"
-                shot.make_frame = fi
-                shot.basket_pos = ((bx1 + bx2) / 2, (by1 + by2) / 2)
-                last_make_frame = fi
-                logger.info(
-                    "Make via ball-basket proximity at frame %d "
-                    "(ball cx=%.0f cy=%.0f | basket [%.0f,%.0f,%.0f,%.0f])",
-                    fi, bp.cx, bp.cy, bx1, by1, bx2, by2,
-                )
-                break
 
 
 def _compute_shot_metrics(
@@ -622,7 +579,6 @@ def analyse_shot(
     _apply_fallback_shots(shots, ball_pos, fps, frames_read)
 
     basket_bbox = _select_best_basket(basket_candidates, height, basket_conf_threshold=_CONF[3])
-    _apply_proximity_makes(shots, basket_bbox, ball_pos, basket_cd)
 
     if on_phase:    on_phase("pose")
     if on_progress: on_progress(0, frames_read)
